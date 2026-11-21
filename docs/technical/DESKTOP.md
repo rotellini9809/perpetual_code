@@ -43,8 +43,9 @@ with `session()` from `desktop_support.py` instead of relying on earlier areas.
 
 `perpetual_app/build.ps1 [-Zip] [-SkipInstall]` builds the portable app with PyInstaller into
 `.pio/desktop_dist/Perpetual/` (and `Perpetual-windows-x64.zip` with `-Zip`), copying
-[PORTABLE.txt](../../perpetual_app/PORTABLE.txt) as its `README.txt`. `package.py` adds the app
-source, dependency notices and build versions to that folder. Dependencies are pinned in
+[PORTABLE.txt](../../perpetual_app/PORTABLE.txt) as its `README.txt`. `package.py` adds the
+dependency license notices to that folder and zips it as `Perpetual-Windows.zip`: the app, its
+README and the notices, nothing else. Dependencies are pinned in
 [requirements.txt](../../perpetual_app/requirements.txt).
 
 ## Structure

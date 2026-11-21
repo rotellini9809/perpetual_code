@@ -1,31 +1,19 @@
-"""Assemble the portable ZIP with app source, dependency notices and build versions."""
+"""Assemble the portable ZIP: the built app, its README and the dependency notices it must ship with."""
 from importlib import metadata
 from pathlib import Path
-import json
 import shutil
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 destination=ROOT/'.pio/desktop_dist/Perpetual'
 if not (destination/'Perpetual.exe').exists(): raise SystemExit('Build Perpetual.exe first')
+shutil.rmtree(destination/'source',ignore_errors=True); (destination/'build.json').unlink(missing_ok=True)
 shutil.copy2(ROOT/'perpetual_app/PORTABLE.txt',destination/'README.txt')
-for folder in ('perpetual_app','tools','tools/replay'):
-    (destination/'source'/folder).mkdir(parents=True,exist_ok=True)
-for file in (ROOT/'perpetual_app').glob('*.py'): shutil.copy2(file,destination/'source/perpetual_app'/file.name)
-for name in ('requirements.txt','Perpetual.spec','build.ps1','PORTABLE.txt'):
-    shutil.copy2(ROOT/'perpetual_app'/name,destination/'source/perpetual_app'/name)
-shutil.copytree(ROOT/'perpetual_app/assets',destination/'source/perpetual_app/assets',dirs_exist_ok=True)
-for file in ('tools/device_client.py','tools/replay/download_flight.py','tools/replay/flight_log.py'):
-    shutil.copy2(ROOT/file,destination/'source'/file)
 notices=destination/'notices'; notices.mkdir(exist_ok=True)
 for file in (ROOT/'perpetual_app/notices').glob('*'):
-    if file.is_file():
-        shutil.copy2(file,notices/file.name)
-        (destination/'source/perpetual_app/notices').mkdir(parents=True,exist_ok=True)
-        shutil.copy2(file,destination/'source/perpetual_app/notices'/file.name)
-versions={}
+    if file.is_file(): shutil.copy2(file,notices/file.name)
 for name in ('PySide6-Essentials','shiboken6','pyserial','pyinstaller'):
-    dist=metadata.distribution(name); versions[name]=dist.version
+    dist=metadata.distribution(name)
     (notices/(name+'.txt')).write_text(dist.read_text('METADATA') or name+' '+dist.version,encoding='utf-8')
     for file in dist.files or []:
         if any(key in file.name.lower() for key in ('license','copying','notice')):
@@ -39,6 +27,5 @@ for name in ('PySide6-Essentials','shiboken6','pyserial','pyinstaller'):
     'pySerial: https://github.com/pyserial/pyserial/tree/v3.5\n'
     'PyInstaller bootloader: https://pyinstaller.org/en/stable/license.html\n'
     'The Qt DLLs are distributed separately in _internal and are not modified.\n',encoding='utf-8')
-(destination/'build.json').write_text(json.dumps(dict(prototype=1,python=sys.version,dependencies=versions),indent=2),encoding='utf-8')
 archive=shutil.make_archive(str(destination.parent/'Perpetual-Windows'),'zip',destination.parent,'Perpetual')
 print(archive)
