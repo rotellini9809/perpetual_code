@@ -41,11 +41,11 @@ New tests go in the matching area module and are registered in `desktop_test.py`
 with `session()` from `desktop_support.py` instead of relying on earlier areas.
 `tools/profile_desktop.py --flight <CSV>` measures page and plot timing offline.
 
-`perpetual_app/build.ps1 [-Zip] [-SkipInstall]` builds the portable app with PyInstaller into
-`.pio/desktop_dist/Perpetual/` (and `Perpetual-windows-x64.zip` with `-Zip`), copying
-[PORTABLE.txt](../../perpetual_app/PORTABLE.txt) as its `README.txt`. `package.py` adds the
-dependency license notices to that folder and zips it as `Perpetual-Windows.zip`: the app, its
-README and the notices, nothing else. Dependencies are pinned in
+`perpetual_app/build.ps1 [-SkipInstall]` deletes any previous ZIP, builds the portable app with
+PyInstaller into `.pio/desktop_dist/Perpetual/` and runs `package.py`, which adds
+[PORTABLE.txt](../../perpetual_app/PORTABLE.txt) as `README.txt` plus the dependency license
+notices and writes `.pio/desktop_dist/Perpetual-Windows.zip`: the app, its README and the notices,
+nothing else. That ZIP is the only file to share. Dependencies are pinned in
 [requirements.txt](../../perpetual_app/requirements.txt).
 
 ## Structure

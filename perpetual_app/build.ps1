@@ -1,7 +1,8 @@
-param([switch]$SkipInstall, [switch]$Zip)
+param([switch]$SkipInstall)
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = Join-Path $projectRoot '.pio'
+$distRoot = Join-Path $buildRoot 'desktop_dist'
 $desktopVenv = Join-Path $projectRoot '.venv'
 $desktopPython = Join-Path $desktopVenv 'Scripts\python.exe'
 if (!(Test-Path -LiteralPath $desktopPython)) {
@@ -12,12 +13,13 @@ if (!$SkipInstall) {
     & $desktopPython -m pip install --disable-pip-version-check -r (Join-Path $PSScriptRoot 'requirements.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Desktop dependency installation failed' }
 }
-& $desktopPython -m PyInstaller --noconfirm --distpath (Join-Path $buildRoot 'desktop_dist') --workpath (Join-Path $buildRoot 'desktop_build') (Join-Path $PSScriptRoot 'Perpetual.spec')
-if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed' }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PORTABLE.txt') -Destination (Join-Path $buildRoot 'desktop_dist\Perpetual\README.txt') -Force
-Write-Output (Join-Path $buildRoot 'desktop_dist\Perpetual\Perpetual.exe')
-if ($Zip) {
-    $zipPath = Join-Path $buildRoot 'desktop_dist\Perpetual-windows-x64.zip'
-    Compress-Archive -Path (Join-Path $buildRoot 'desktop_dist\Perpetual') -DestinationPath $zipPath -Force
-    Write-Output $zipPath
-}
+# Remove every previous package so only the new ZIP is left to share.
+if (Test-Path -LiteralPath $distRoot) { Get-ChildItem -LiteralPath $distRoot -Filter '*.zip' | Remove-Item -Force }
+# PyInstaller logs to stderr; Windows PowerShell 5.1 would treat that as an error under 'Stop'.
+$ErrorActionPreference = 'Continue'
+& $desktopPython -m PyInstaller --noconfirm --distpath $distRoot --workpath (Join-Path $buildRoot 'desktop_build') (Join-Path $PSScriptRoot 'Perpetual.spec')
+$pyinstallerExit = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($pyinstallerExit -ne 0) { throw 'Desktop build failed' }
+& $desktopPython (Join-Path $PSScriptRoot 'package.py')
+if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
