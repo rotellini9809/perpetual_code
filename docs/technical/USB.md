@@ -78,9 +78,12 @@ Any valid reply proves the link is alive. With nothing queued, two seconds of si
 **Lost replies.** A Bluetooth link can lose a byte or a whole line now and then. When a reply
 does not arrive in time, the client sends a bare LF (ending any partial line the board kept; an
 empty line gets no reply), discards input for up to 0.5 s and resends the **identical numbered
-request**, up to twice, waiting at most 3 s each time. The board's retry cache answers a repeated
-ID without executing the command again, so this is safe for every command, including arming and
-apply. Lines that arrive during this recovery and are not the reply (fragments, late or duplicate
+request**, up to twice, waiting at most 3 s each time. Only **read-only commands** are resent
+(`read_only()` in `tools/device_client.py`: status reads, `show`/`list` inspections, flight
+downloads). The board's retry cache answers a repeated ID without executing it again, but a radio
+disconnect or reconnect restarts the Bluetooth command session and empties that cache, so a resent
+`config apply`, `arm` or output command could execute twice: those fail on the first missing reply
+and the error says to check the board's state before repeating them. Lines that arrive during this recovery and are not the reply (fragments, late or duplicate
 copies) are dropped; a later line carrying an ID that was resent is dropped too. The connection
 handshake (`info`) is not resent: a silent port is usually another device.
 

@@ -353,13 +353,25 @@ def check_shared_connection():
         fails(ProtocolError,lambda:client.request('ping'))
         assert port.commands==['ping']
     port=Port(lambda *_:None); client=Client(port)
-    error=fails(TimeoutError,lambda:client.request('config apply',.02))
-    assert 'after 3 attempts' in str(error) and 'USB' in str(error)
+    error=fails(TimeoutError,lambda:client.request('config show',.02))
+    assert 'after 3 attempts' in str(error) and 'USB' in str(error) and 'not resent' not in str(error)
     fails(ConnectionLost,lambda:client.request('status'))
     # Each resend repeats the same ID after a bare LF; nothing else is sent.
-    assert port.commands==['config apply']*3 and port.identities==[1,1,1] and port.flushes==2
+    assert port.commands==['config show']*3 and port.identities==[1,1,1] and port.flushes==2
     port=Port(lambda *_:None); client=Client(port,retries=0)
-    fails(TimeoutError,lambda:client.request('config apply',.02)); assert port.commands==['config apply'] and not port.flushes
+    fails(TimeoutError,lambda:client.request('status',.02)); assert port.commands==['status'] and not port.flushes
+    # A command that changes the board is never resent: after a radio reconnect the board's ID
+    # cache is empty and the copy would execute again.
+    for command in ('config apply','config begin','arm','disarm','servo arm','servo preview 1 1500','sim start',
+                    'config orientation +Z','config machine bistage','flights format','flights recover',
+                    'flights timing reset','imu begin','bluetooth name X','sleep','pyro 1 off'):
+        port=Port(lambda *_:None); client=Client(port)
+        error=fails(TimeoutError,lambda:client.request(command,.02))
+        assert port.commands==[command] and not port.flushes and 'not resent' in str(error), command
+    from device_client import read_only
+    for command in ('status','  config   show ','rule show 1','flights list 0','flights block 49 0 0','airbrake show',
+                    'airbrake show 2','servo show 3','config orientation','imu status','pyro continuity'):
+        assert read_only(command), command
     port=Port(lambda *_:None); client=Client(port) # Per-request override, as in the connection handshake.
     for bad in (-1,1.0,True): fails(ValueError,lambda:client.request('info',.02,retries=bad))
     error=fails(TimeoutError,lambda:client.request('info',.02,retries=0))
@@ -380,7 +392,7 @@ def check_shared_connection():
     # A lost reply: the resend gets the cached reply and the command ran once.
     handler, executed = board_cache(lambda attempt,identity:'reply' if attempt==1 and identity==1 else None)
     port=Port(handler); client=Client(port)
-    assert client.request('config apply',.05)['ok'] and executed==['config apply']
+    assert client.request('config show',.05)['ok'] and executed==['config show']
     assert port.identities==[1,1] and port.flushes==1
     assert client.request('ping')['message']=='PONG' and port.identities[-1]==2
     # Each resend and the recovery are reported, telling silence apart from a cut-short line.
@@ -433,7 +445,7 @@ def check_shared_connection():
         if damaged.calls==1: return None
         return dict(id=identity,type='error',command=command.split()[0],ok=False,code='ID_CONFLICT')
     port=Port(damaged); client=Client(port)
-    fails(ProtocolError,lambda:client.request('config apply',.05))
+    fails(ProtocolError,lambda:client.request('config show',.05))
     fails(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1,1]
     port=Port(); port.fail_write=True; client=Client(port)
     fails(OSError,lambda:client.request('ping'))
@@ -484,13 +496,13 @@ def check_shared_connection():
         assert ports[-1].identities[:2]==[1,2] # Explicit reconnect starts a new session.
     assert all(p.closed for p in ports)
 
-    port=Port(lambda command,identity,response:None if command=='lost' else response)
+    port=Port(lambda command,identity,response:None if command=='sim status' else response)
     connection=DeviceConnection('USB_TEST',opener=lambda _:port,settle=0)
     connection.connect().result(1)
-    lost=connection.submit('lost',timeout=.02); queued=connection.submit('never_sent')
+    lost=connection.submit('sim status',timeout=.02); queued=connection.submit('never_sent')
     fails(TimeoutError,lambda:lost.result(1)); fails(ConnectionLost,lambda:queued.result(1))
     wait_for(lambda:port.closed)
-    assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status','lost','lost','lost']
+    assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status']+['sim status']*3
     fails(ConnectionLost,lambda:connection.submit('ping'))
     connection.disconnect()
 

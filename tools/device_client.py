@@ -37,6 +37,24 @@ def validate_command(command):
         raise ValueError('Request exceeds board line limit (including reserved uint32 ID)')
 
 
+# Commands that only read: resending one can never change the board. Anything else is never resent,
+# because a radio reconnect resets the board's ID cache and the resend would execute again.
+_READ_ONLY = {'ping', 'info', 'status', 'sensors', 'diag', 'capabilities', 'help', 'preflight',
+              'control status', 'bluetooth status', 'imu status', 'sim status', 'sim events', 'airbrake status',
+              'config show', 'config draft', 'config validate', 'config orientation', 'config machine',
+              'config airbrakes', 'pyro continuity', 'flights status', 'flights failure', 'flights timing',
+              'rule list'}
+_READ_ONLY_PREFIXES = ('rule show ', 'condition show ', 'output show ', 'servo show ', 'pyro show ',
+                       'airbrake show', 'flights list ', 'flights info ', 'flights config ', 'flights block ',
+                       'flights summary ', 'flights calibration ')
+
+
+def read_only(command):
+    """True for a command that cannot change the board, so it may be resent after a lost reply."""
+    command = ' '.join(command.split())
+    return command in _READ_ONLY or command.startswith(_READ_ONLY_PREFIXES)
+
+
 def reject_json_constant(_):
     raise ValueError('Non-finite JSON')
 
@@ -44,9 +62,10 @@ def reject_json_constant(_):
 class Client:
     """Synchronous protocol on a borrowed link with bounded reads/writes.
 
-    Serializes callers. A missing reply is recovered by resending the identical
-    numbered request: the board answers a repeated ID from its cache without
-    executing the command again (see docs/technical/USB.md). Before each resend
+    Serializes callers. A missing reply to a read-only command (read_only()) is
+    recovered by resending the identical numbered request; a command that changes
+    the board is never resent, because a radio reconnect clears the board's ID
+    cache and the copy would execute again (see docs/technical/USB.md). Before each resend
     a bare LF ends any partial line the board kept (an empty line gets no reply)
     and input is discarded briefly. Until a reply arrives clean, stray lines from
     the recovery (late or duplicate replies, fragments) are dropped. A final
@@ -76,12 +95,16 @@ class Client:
         return timeout+retries*(min(cls.FLUSH_SECONDS, resend)+resend)
 
     def request(self, command, timeout=5, *, retries=None):
-        """retries=None uses the client's setting; 0 fails on the first missing reply."""
+        """retries=None uses the client's setting; 0 fails on the first missing reply.
+        Commands that change the board are never resent, whatever retries says."""
         validate_command(command)
         timeout = positive_seconds(timeout)
         retries = self._retries if retries is None else retries
         if type(retries) is not int or retries < 0:
             raise ValueError('Retries must be a nonnegative integer')
+        resendable = read_only(command)
+        if not resendable:
+            retries = 0
         with self._lock:
             if self._broken:
                 raise ConnectionLost('Session is unusable; reconnect and query state before any retry')
@@ -115,8 +138,9 @@ class Client:
                                      f'{self._clock()-started+timeout:.1f} s' + (f', {dropped} stray lines dropped' if dropped else ''))
                 if response is None:
                     attempts = 1+retries
-                    raise TimeoutError(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; '
-                                       'outcome unknown. Reconnect; on Bluetooth, move closer or use USB')
+                    raise TimeoutError(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; outcome unknown'
+                                       + ('' if resendable else ' (not resent: it changes the board; check its state before repeating it)')
+                                       + '. Reconnect; on Bluetooth, move closer or use USB')
                 self.last_reply = self._clock()
                 if not response['ok']:
                     raise CommandError(command, response)
