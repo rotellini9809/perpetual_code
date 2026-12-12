@@ -27,7 +27,9 @@ bool CommandService::feed(char byte, const Status &status, char *reply, std::siz
       }
     }
     if (tracked && haveId_ && requestId <= lastId_) {
-      if (requestId == lastId_ && strcmp(request, lastRequest_) == 0) strcpy(reply, lastReply_);
+      const bool repeat = requestId == lastId_ && strcmp(request, lastRequest_) == 0;
+      ++(repeat ? counters_.repeated : counters_.conflicts);
+      if (repeat) strcpy(reply, lastReply_);
       else std::snprintf(reply, capacity, "{\"id\":%lu,\"type\":\"error\",\"ok\":false,\"code\":\"%s\"}\n",
                          static_cast<unsigned long>(requestId), requestId == lastId_ ? "ID_CONFLICT" : "STALE_REQUEST");
       length_ = 0; overflow_ = invalid_ = false; return true;
@@ -69,6 +71,7 @@ bool CommandService::dispatch(const Status &status, char *reply, std::size_t cap
   if (!code && (invalid_ || std::strchr(cursor, '\r'))) {
     code = "INVALID_ARGUMENT"; message = "Invalid command characters.";
   }
+  if (code) ++counters_.damaged;
   if (!code && !*cursor && !identified) return false;
   // Split in place: "<command> <arguments>" becomes two NUL-terminated strings inside line_.
   char *command = cursor;
@@ -88,6 +91,11 @@ __attribute__((noinline)) bool CommandService::localReply(const char *command, c
     data.add(",\"ready\":%s,\"connected\":%s,\"error\":\"%s\",\"baud\":%lu,\"uart_rx_overflows\":%lu",
              status.bluetoothReady ? "true" : "false", status.bluetoothConnected ? "true" : "false", status.bluetoothError, static_cast<unsigned long>(status.bluetoothBaud),static_cast<unsigned long>(status.bluetoothRxOverflows));
     data.add(",\"name\":\"%s\",\"rename\":\"%s\",\"configured\":%s,\"stage\":\"%s\"",status.bluetoothName,status.bluetoothRename,status.bluetoothConfigured ? "true" : "false",status.bluetoothStage);
+    const auto u = [](uint32_t value) { return static_cast<unsigned long>(value); };
+    data.add(",\"radio_connects\":%lu,\"radio_disconnects\":%lu,\"session_resets\":%lu,\"lines_without_link\":%lu,\"lines_while_replying\":%lu",
+             u(status.bluetoothConnects),u(status.bluetoothDisconnects),u(status.bluetoothSessionResets),u(status.bluetoothLinesWithoutLink),u(status.bluetoothLinesWhileReplying));
+    data.add(",\"repeated_requests\":%lu,\"id_conflicts\":%lu,\"damaged_lines\":%lu",
+             u(status.bluetoothRepeated),u(status.bluetoothConflicts),u(status.bluetoothDamaged));
     return protocol::finish(command,data,t.valid && t.count == 1 && t.is(0,"status") ? nullptr : "INVALID_ARGUMENT",identified,id,reply,capacity);
   }
   if (!code && !std::strcmp(command,"diag")) {

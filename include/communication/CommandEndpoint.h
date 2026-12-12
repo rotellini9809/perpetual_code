@@ -16,6 +16,7 @@ public:
   const uint8_t *data() const { return reinterpret_cast<const uint8_t *>(reply_ + offset_); }
   std::size_t remaining() const { return length_ - offset_; }
   void sent(std::size_t count) { offset_ += count < remaining() ? count : remaining(); }
+  const CommandService::Counters &counters() const { return service_.counters(); }
 private:
   CommandService service_;
   char reply_[CommandService::MaxReply] = {};

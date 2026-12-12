@@ -229,6 +229,7 @@ template <class Port> void sendPending(Port &port, CommandEndpoint &endpoint) {
 
 void syncBluetoothSession() {
   if (bluetoothSessionEpoch == bluetoothLink.epoch()) return;
+  ++commandStatus.bluetoothSessionResets;
   bluetoothEndpoint.reset(); bluetoothSession.disconnect();
   bluetoothSessionEpoch = bluetoothLink.epoch();
 }
@@ -244,7 +245,7 @@ void pollBluetooth() {
     if (application && !bluetoothEndpoint.pending()) {
       for (std::size_t i = 0; i < bluetoothLink.length(); ++i) bluetoothEndpoint.feed(bluetoothLink.line()[i], commandStatus);
       bluetoothEndpoint.feed('\n', commandStatus);
-    }
+    } else if (application) ++commandStatus.bluetoothLinesWhileReplying; // Dropped: the client must wait for its reply.
   }
   // Arduino-Pico UART reports writable as 0/1, not FIFO free space. Feed AT
   // requests one writable byte at a time, exactly like application responses.
@@ -273,6 +274,11 @@ void pollBluetooth() {
   commandStatus.bluetoothName = bluetoothLink.name();
   commandStatus.bluetoothRename = bluetoothLink.renameState(); commandStatus.bluetoothConfigured = bluetoothLink.configured();
   commandStatus.bluetoothStage = bluetoothLink.stageName();
+  commandStatus.bluetoothConnects = bluetoothLink.connects(); commandStatus.bluetoothDisconnects = bluetoothLink.disconnects();
+  commandStatus.bluetoothLinesWithoutLink = bluetoothLink.linesWithoutLink();
+  const auto &counters = bluetoothEndpoint.counters();
+  commandStatus.bluetoothRepeated = counters.repeated; commandStatus.bluetoothConflicts = counters.conflicts;
+  commandStatus.bluetoothDamaged = counters.damaged;
   if (bluetoothLink.connected()) sendPending(Serial2, bluetoothEndpoint);
 }
 

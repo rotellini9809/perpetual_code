@@ -272,7 +272,11 @@ void run() {
   line(link,"+CONNECTED-ID=0",1096);
   link.feed('p',1100); link.overflow();
   assert(!line(link,"ing",1110) && line(link,"ping",1120));
+  // Five connect and four disconnect notifications above (the "junk" one is not counted); only the
+  // first ping arrived without a link. A restart below keeps the counters.
+  assert(link.connects()==5 && link.disconnects()==4 && link.linesWithoutLink()==1);
   const auto epoch=link.epoch(); line(link,"+START=OK",1130);
+  assert(link.connects()==5 && link.disconnects()==4);
   assert(!link.ready() && !link.connected() && link.epoch()!=epoch);
   assert(!link.poll(1379) && !strcmp(link.poll(1380),"AT\r\n"));
   boot(link,0xFFFFFC00u,true); // Timer rollover and an already-connected module.

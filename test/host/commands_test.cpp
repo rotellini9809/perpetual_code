@@ -62,6 +62,16 @@ void run() {
     char reply[CommandService::MaxReply]; bool ready=false;
     for (char c : std::string("bluetooth status\n")) ready=custom.feed(c,status,reply,sizeof(reply));
     assert(ready && std::strstr(reply,"\"baud\":600000") && std::strstr(reply,"\"uart_rx_overflows\":3"));
+    status.bluetoothConnects=4; status.bluetoothDisconnects=3; status.bluetoothSessionResets=7; status.bluetoothLinesWithoutLink=2;
+    status.bluetoothLinesWhileReplying=1; status.bluetoothRepeated=5; status.bluetoothConflicts=6; status.bluetoothDamaged=8;
+    for (char c : std::string("@9 bluetooth status\n")) ready=custom.feed(c,status,reply,sizeof(reply));
+    for (const char *field : {"\"radio_connects\":4","\"radio_disconnects\":3","\"session_resets\":7","\"lines_without_link\":2",
+                              "\"lines_while_replying\":1","\"repeated_requests\":5","\"id_conflicts\":6","\"damaged_lines\":8"})
+      assert(ready && std::strstr(reply,field));
+    // Damaged lines are counted by the service itself: control bytes, overlong lines, malformed IDs.
+    for (const std::string &line : {std::string("pi\x01ng\n"),std::string(200,'x')+"\n",std::string("@x ping\n")})
+      for (char c : line) custom.feed(c,status,reply,sizeof(reply));
+    assert(custom.counters().damaged==3 && custom.counters().repeated==0);
   }
   { // diag: refreshed on request, JSON with an ID, readable text without one.
     CommandService custom; CommandService::Status status; BoardDiagnostics diagnostics; char reply[CommandService::MaxReply];
@@ -744,8 +754,13 @@ void run() {
   btSession.disconnect(); assert(settings.hasDraft());
   usbSession.disconnect(); assert(!settings.hasDraft()); usb.reset(); bt.reset();
   has(send(bt,"@1 config begin"),"\"draft_active\":true");
+  const auto counted=bt.counters();
   const auto cached=send(bt,"@1 config begin");
   assert(send(bt,"@1 config begin")==cached);
+  assert(bt.counters().repeated==counted.repeated+2 && bt.counters().conflicts==counted.conflicts);
+  has(send(bt,"@1 config show"),"ID_CONFLICT"); has(send(bt,"@0 ping"),"STALE_REQUEST");
+  assert(bt.counters().conflicts==counted.conflicts+2);
+  bt.reset(); assert(bt.counters().repeated==counted.repeated+2); // Session resets keep the counters.
   has(send(usb,"config begin"),"CONTROL_BUSY");
   has(send(usb,"config show"),"\"ok\":true");
   has(send(bt,"config discard"),"\"ok\":true");

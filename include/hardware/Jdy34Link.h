@@ -35,6 +35,11 @@ public:
   void startRename(uint32_t now);
   const char *renameState() const { return renameState_; }
   const char *stageName() const; // Current or last step, to tell where startup stopped.
+  // Diagnostics since power-up: module connect/disconnect notifications, and application lines
+  // that arrived while no radio link was known (ignored).
+  uint32_t connects() const { return connects_; }
+  uint32_t disconnects() const { return disconnects_; }
+  uint32_t linesWithoutLink() const { return linesWithoutLink_; }
 private:
   enum class Stage { Settle, Handshake, Version, Mode, Notifications, Name, Status, Ready, Failed,
     SetupHandshake, SetupVersion, SetupStatus, SetupName, SetupBleName, SetupMode, SetupNotifications, SetupBaud, SetupReset,
@@ -55,6 +60,7 @@ private:
   uint32_t epoch_ = 0; // Changes on every link session change: MAIN then resets its command session.
   // Bit n: radio channel n. knownChannels_ collects AT+STAT answers (255 once all 8 have answered).
   uint8_t connectedChannels_ = 0, knownChannels_ = 0, attempts_ = 0;
+  uint32_t connects_ = 0, disconnects_ = 0, linesWithoutLink_ = 0; // Not cleared by begin().
   bool awaitingReply_ = false, replyMatched_ = false, statusAcked_ = false, discardLine_ = false;
   bool setupTried_ = false, configured_ = false, renamePending_ = false;
   const char *error_ = "STARTING";

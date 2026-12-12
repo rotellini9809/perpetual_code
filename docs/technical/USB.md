@@ -202,6 +202,18 @@ prepares any missing assigned servo itself.
 module was set up at this boot) and `stage` (the current or failed startup step). It also works
 over USB when the radio failed to start.
 
+Link diagnostics, counted since power-up, help locate a weak Bluetooth link:
+
+| Field | Counts |
+|---|---|
+| `radio_connects`, `radio_disconnects` | Connect and disconnect notifications from the module. A disconnect during a silence means the radio link really dropped |
+| `session_resets` | Bluetooth command sessions restarted (each connect, disconnect or UART overflow); the request-ID cache starts again |
+| `lines_without_link` | Request lines that arrived while no radio link was known; they are ignored, and no reply is sent |
+| `lines_while_replying` | Request lines that arrived before the previous reply had left the board; they are ignored |
+| `repeated_requests` | A repeated ID answered from the cache: the board had replied, so the reply was lost on its way to the PC |
+| `id_conflicts` | `ID_CONFLICT` and `STALE_REQUEST` replies |
+| `damaged_lines` | Lines rejected before parsing (control bytes, too long, malformed ID): bytes lost on the way to the board |
+
 At boot the firmware queries the module without blocking: version, single-link mode, connection
 notifications, name and connection state. A module answering at 230400 is never reconfigured. A
 factory module answering at 9600 with no active link is set up once (names `Perpetual` /

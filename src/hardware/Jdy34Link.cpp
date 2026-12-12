@@ -176,16 +176,16 @@ bool Jdy34Link::event(const char *line, uint32_t now) {
     return true;
   }
   unsigned id = 0;
-  if (parseChannelId(line,"+CONNECTED-ID=",id)) { ++epoch_; connections(uint8_t(1u << id)); return true; }
+  if (parseChannelId(line,"+CONNECTED-ID=",id)) { ++connects_; ++epoch_; connections(uint8_t(1u << id)); return true; }
   if (parseChannelId(line,"+DISCONNECTED-ID=",id) || parseChannelId(line,"+DISCONNECTED=",id)) {
-    connections(uint8_t(connectedChannels_ & ~(1u << id))); return true;
+    ++disconnects_; connections(uint8_t(connectedChannels_ & ~(1u << id))); return true;
   }
   // SPP firmware 1.52 reports +CONNECTED>>0x<12 hex digits>,<channel>.
   const auto n = std::strlen(line);
   if (n == 28 && !std::strncmp(line,"+CONNECTED>>0x",14) && line[26]==',' && line[27]>='0' && line[27]<='7') {
     bool hex = true;
     for (unsigned i=14;i<26;++i) hex = hex && ((line[i]>='0' && line[i]<='9') || (line[i]>='A' && line[i]<='F') || (line[i]>='a' && line[i]<='f'));
-    if (hex) { ++epoch_; connections(uint8_t(1u << unsigned(line[27]-'0'))); return true; }
+    if (hex) { ++connects_; ++epoch_; connections(uint8_t(1u << unsigned(line[27]-'0'))); return true; }
   }
   return false;
 }
@@ -215,7 +215,11 @@ bool Jdy34Link::feed(char byte, uint32_t now) {
   bool printable = true;
   for (std::size_t i=0;i<n;++i) printable = printable && line_[i]>=32 && line_[i]<=126;
   char text[130]; std::memcpy(text,line_,n); text[n] = 0;
-  if (ready()) return connected() && !(printable && text[0]=='+');
+  if (ready()) {
+    const bool application = !(printable && text[0]=='+');
+    if (application && !connected()) ++linesWithoutLink_; // The module sent data without a known link.
+    return connected() && application;
+  }
   if (awaitingReply_ && stage_ != Stage::Failed) reply(text,printable,now);
   return false;
 }

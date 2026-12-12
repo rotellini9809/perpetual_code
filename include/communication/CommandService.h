@@ -50,6 +50,12 @@ public:
     uint32_t gyroSamples = 0, gyroTarget = 0;
     const char *configError = "NotLoaded";
     uint32_t bluetoothBaud = 9600, bluetoothRxOverflows = 0;
+    // Link diagnostics since power-up: radio connections and disconnections reported by the module,
+    // command-session resets, lines ignored with no radio link or while a reply was still being sent,
+    // and the Bluetooth command service counters (see Counters).
+    uint32_t bluetoothConnects = 0, bluetoothDisconnects = 0, bluetoothSessionResets = 0;
+    uint32_t bluetoothLinesWithoutLink = 0, bluetoothLinesWhileReplying = 0;
+    uint32_t bluetoothRepeated = 0, bluetoothConflicts = 0, bluetoothDamaged = 0;
     bool bluetoothReady = false, bluetoothConnected = false;
     const char *bluetoothError = "NOT_INITIALIZED";
     const char *bluetoothName = ""; // Module SPP name read at startup; BLE adds "_BLE".
@@ -63,7 +69,15 @@ public:
   bool feed(char byte, const Status &status, char *reply, std::size_t capacity);
   void reset();
   void setExtension(CommandExtension *extension) { extension_ = extension; }
+  // Link diagnostics since power-up; reset() keeps them.
+  struct Counters {
+    uint32_t repeated = 0; // Same ID and request again: answered from the cache (the reply was lost).
+    uint32_t conflicts = 0; // ID_CONFLICT or STALE_REQUEST.
+    uint32_t damaged = 0; // Lines rejected before parsing: control bytes, too long or a malformed ID.
+  };
+  const Counters &counters() const { return counters_; }
 private:
+  Counters counters_;
   CommandExtension *extension_ = nullptr;
   bool haveId_ = false;
   uint32_t lastId_ = 0;
