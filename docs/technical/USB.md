@@ -72,13 +72,22 @@ to 32 requests. A session counts as connected only after `info` identifies a Per
 | `error` | Opening or handshake failed |
 
 Any valid reply proves the link is alive. With nothing queued, two seconds of silence send a
-`ping` (3 s deadline). Long operations such as flash commands use their own deadlines (up to
+`ping` (3 s deadline, plus the resends below). Long operations such as flash commands use their own deadlines (up to
 600 s) and are never interleaved with heartbeats.
 
+**Lost replies.** A Bluetooth link can lose a byte or a whole line now and then. When a reply
+does not arrive in time, the client sends a bare LF (ending any partial line the board kept; an
+empty line gets no reply), discards input for up to 0.5 s and resends the **identical numbered
+request**, up to twice, waiting at most 3 s each time. The board's retry cache answers a repeated
+ID without executing the command again, so this is safe for every command, including arming and
+apply. Lines that arrive during this recovery and are not the reply (fragments, late or duplicate
+copies) are dropped; a later line carrying an ID that was resent is dropped too. The connection
+handshake (`info`) is not resent: a silent port is usually another device.
+
 A firmware rejection (`CommandError`, for example `BUSY` or `CONTROL_BUSY`) leaves the session
-usable. A timeout, IO error, malformed or unexpected reply, `ID_CONFLICT` or `STALE_REQUEST`
-closes it: queued requests are rejected, and the ambiguous command is never retried and the link
-never reconnected automatically.
+usable. A timeout after the last resend, IO error, malformed or unexpected reply, `ID_CONFLICT` or
+`STALE_REQUEST` closes it: queued requests are rejected, and the link is never reconnected
+automatically. `ID_CONFLICT` after a resend means the board executed a damaged copy of the request.
 
 Scripts use `with DeviceConnection(port) as device:` and blocking `device.request(...)`. The
 desktop app uses the asynchronous API so serial IO never runs on the UI thread. From a terminal:

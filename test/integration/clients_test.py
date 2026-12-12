@@ -279,6 +279,7 @@ def check_shared_connection():
             self.handler, self.fragment = handler, fragment
             self.data, self.commands, self.identities = bytearray(), [], []
             self.closed, self.gate, self.fail_write = False, None, False
+            self.flushes = 0 # Bare LFs written before a resend.
 
         @property
         def in_waiting(self):
@@ -287,6 +288,8 @@ def check_shared_connection():
         def write(self, wire):
             if self.fail_write:
                 raise OSError('Port unplugged')
+            if wire == b'\n':
+                self.flushes += 1; return 1
             identity, command = wire.decode('ascii').rstrip('\n').split(' ',1)
             identity = int(identity[1:]); self.commands.append(command); self.identities.append(identity)
             values = {'info':dict(device='Perpetual',protocol_version=1),
@@ -350,8 +353,73 @@ def check_shared_connection():
         fails(ProtocolError,lambda:client.request('ping'))
         assert port.commands==['ping']
     port=Port(lambda *_:None); client=Client(port)
-    fails(TimeoutError,lambda:client.request('config apply',.02))
-    fails(ConnectionLost,lambda:client.request('status')); assert port.commands==['config apply']
+    error=fails(TimeoutError,lambda:client.request('config apply',.02))
+    assert 'after 3 attempts' in str(error) and 'USB' in str(error)
+    fails(ConnectionLost,lambda:client.request('status'))
+    # Each resend repeats the same ID after a bare LF; nothing else is sent.
+    assert port.commands==['config apply']*3 and port.identities==[1,1,1] and port.flushes==2
+    port=Port(lambda *_:None); client=Client(port,retries=0)
+    fails(TimeoutError,lambda:client.request('config apply',.02)); assert port.commands==['config apply'] and not port.flushes
+    port=Port(lambda *_:None); client=Client(port) # Per-request override, as in the connection handshake.
+    for bad in (-1,1.0,True): fails(ValueError,lambda:client.request('info',.02,retries=bad))
+    error=fails(TimeoutError,lambda:client.request('info',.02,retries=0))
+    assert 'after 1 attempt;' in str(error) and port.commands==['info'] and not port.flushes
+
+    def board_cache(lose):
+        """Board-like duplicate cache: a repeated ID gets the cached reply, executed only once.
+        lose(attempt, identity) -> 'reply' lost, 'request' lost or None (delivered)."""
+        executed, cache, attempts = [], {}, {}
+        def handler(command,identity,response):
+            attempt=attempts[identity]=attempts.get(identity,0)+1
+            fate=lose(attempt,identity)
+            if fate=='request': return None
+            if identity not in cache: executed.append(command); cache[identity]=response
+            return None if fate=='reply' else cache[identity]
+        return handler, executed
+
+    # A lost reply: the resend gets the cached reply and the command ran once.
+    handler, executed = board_cache(lambda attempt,identity:'reply' if attempt==1 and identity==1 else None)
+    port=Port(handler); client=Client(port)
+    assert client.request('config apply',.05)['ok'] and executed==['config apply']
+    assert port.identities==[1,1] and port.flushes==1
+    assert client.request('ping')['message']=='PONG' and port.identities[-1]==2
+    # A lost request: the resend is the first copy the board executes.
+    handler, executed = board_cache(lambda attempt,_:'request' if attempt==1 else None)
+    port=Port(handler); client=Client(port)
+    assert client.request('status',.05)['ok'] and executed==['status'] and port.identities==[1,1]
+    # Two losses in a row still recover on the last attempt.
+    handler, executed = board_cache(lambda attempt,_:'reply' if attempt<3 else None)
+    port=Port(handler); client=Client(port)
+    assert client.request('sensors',.05)['ok'] and executed==['sensors'] and port.identities==[1,1,1]
+
+    # Stray data from the recovery is dropped: a cut-short reply, a line damaged by a lost byte,
+    # a duplicate right behind the reply, and a late duplicate during the next request.
+    calls=[]
+    def stray(command,identity,response):
+        calls.append(identity); line=json.dumps(response).encode()+b'\n'
+        if len(calls)==1: return b'{"id":1,"ty' # Reply cut short, its LF lost.
+        if len(calls)==2: return b'{"id":1,"ty'+line # Its fragment merged with the cached reply.
+        return line+line # Reply and a duplicate behind it.
+    port=Port(stray); client=Client(port)
+    assert client.request('status',.05)['ok'] and port.identities==[1,1,1]
+    port.handler=None
+    port.data.extend(json.dumps(dict(id=1,type='reply',command='status',ok=True)).encode()+b'\n') # Late duplicate.
+    assert client.request('ping')['message']=='PONG'
+    # After a clean reply, unexpected data is a protocol error again.
+    port.handler=lambda command,identity,response:json.dumps(response).encode()+b'\n{}\n'
+    fails(ProtocolError,lambda:client.request('ping'))
+    # An old ID that was never resent is still rejected.
+    port=Port(lambda command,identity,response:dict(response,id=identity-1) if identity==2 else response); client=Client(port)
+    assert client.request('ping')['ok']; fails(ProtocolError,lambda:client.request('ping'))
+
+    # ID_CONFLICT after a resend: the board executed a damaged copy, so stop instead of guessing.
+    def damaged(command,identity,response):
+        damaged.calls=getattr(damaged,'calls',0)+1
+        if damaged.calls==1: return None
+        return dict(id=identity,type='error',command=command.split()[0],ok=False,code='ID_CONFLICT')
+    port=Port(damaged); client=Client(port)
+    fails(ProtocolError,lambda:client.request('config apply',.05))
+    fails(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1,1]
     port=Port(); port.fail_write=True; client=Client(port)
     fails(OSError,lambda:client.request('ping'))
     fails(ConnectionLost,lambda:client.request('ping'))
@@ -361,7 +429,7 @@ def check_shared_connection():
     fails(ConnectionLost,lambda:client.request('ping')); assert len(port.commands)==1
 
     # A reply arriving after its deadline is not accepted as success.
-    ticks=iter((0,0,.2)); port=Port(); client=Client(port,clock=lambda:next(ticks))
+    ticks=iter((0,0,.2)); port=Port(); client=Client(port,clock=lambda:next(ticks),retries=0)
     fails(TimeoutError,lambda:client.request('ping',.1))
 
     ports=[]
@@ -407,7 +475,7 @@ def check_shared_connection():
     lost=connection.submit('lost',timeout=.02); queued=connection.submit('never_sent')
     fails(TimeoutError,lambda:lost.result(1)); fails(ConnectionLost,lambda:queued.result(1))
     wait_for(lambda:port.closed)
-    assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status','lost']
+    assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status','lost','lost','lost']
     fails(ConnectionLost,lambda:connection.submit('ping'))
     connection.disconnect()
 

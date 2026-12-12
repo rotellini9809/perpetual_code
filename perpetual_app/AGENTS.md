@@ -74,7 +74,8 @@ that the firmware owns is described in the [technical docs](../docs/README.md), 
   Disconnect. Manual port selection is non-editable and hidden by default.
 - At startup the app makes one automatic connection attempt. Its failures stay silent in the UI and
   console and leave the app disconnected. Manual attempts, errors after a successful handshake and
-  later link loss remain visible. No periodic retry and no reconnect on loss; manual Connect stays
+  later link loss remain visible. A missing reply is resent under the same ID by `device_client`
+  before the link counts as lost. No periodic retry and no reconnect on loss; manual Connect stays
   available. An explicit `--port` replaces the automatic attempt; smoke tests without `--port` stay
   offline.
 - With several compatible boards, the chooser shows each paired Bluetooth name.

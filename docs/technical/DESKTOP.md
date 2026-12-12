@@ -105,8 +105,11 @@ whose name looks like a Perpetual or JDY-34 module. The last verified identity o
 is preferred; if several equal candidates remain, the user chooses. The app never pairs devices.
 
 At startup the app makes one quiet automatic attempt: its failures are not shown. Manual
-attempts, errors after a successful handshake and link loss are shown. There is no periodic
-retry, no reconnect after loss and no replay of a command whose outcome is unknown. A failed
+attempts, errors after a successful handshake and link loss are shown. A missing reply is first
+recovered by resending the same numbered request, which the board answers from its cache without
+executing it twice ([lost replies](USB.md#connecting-from-a-pc)); only when that fails too is the link
+reported lost. There is no periodic retry, no reconnect after loss and no replay of a command
+under a new ID. A failed
 session cleans itself up, so Connect works again without a Disconnect. The only automatic
 reconnection is after a Bluetooth rename, when the module restarts on purpose.
 

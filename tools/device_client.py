@@ -44,19 +44,42 @@ def reject_json_constant(_):
 class Client:
     """Synchronous protocol on a borrowed link with bounded reads/writes.
 
-    Serializes callers and never retries. A timeout, IO or framing failure makes
-    this instance unusable. CommandError retains structured firmware error data.
+    Serializes callers. A missing reply is recovered by resending the identical
+    numbered request: the board answers a repeated ID from its cache without
+    executing the command again (see docs/technical/USB.md). Before each resend
+    a bare LF ends any partial line the board kept (an empty line gets no reply)
+    and input is discarded briefly. Until a reply arrives clean, stray lines from
+    the recovery (late or duplicate replies, fragments) are dropped. A final
+    timeout, IO or framing failure makes this instance unusable.
+    CommandError retains structured firmware error data.
     DeviceConnection owns real ports; host fixtures may supply another byte link.
     """
-    def __init__(self, link, *, clock=time.monotonic, stop=None):
+    RETRIES = 2 # Resends of the same numbered request after a missing reply.
+    RETRY_TIMEOUT = 3 # Upper bound on the wait after each resend, in seconds.
+    FLUSH_SECONDS = .5 # Input discarded after the LF that ends a partial line.
+
+    def __init__(self, link, *, clock=time.monotonic, stop=None, retries=RETRIES):
         self.link, self.request_id = link, 0
         self.last_reply = None
         self._clock, self._stop = clock, stop
         self._lock, self._broken = threading.Lock(), False
+        self._retries = retries
+        self._recovering = False # Stray lines may still arrive from an earlier resend.
+        self._last_resent = 0 # Highest ID resent: later lines with an ID up to it are duplicates.
 
-    def request(self, command, timeout=5):
+    @classmethod
+    def worst_case_seconds(cls, timeout, retries=RETRIES):
+        """Longest time one request can take before it fails, retries included."""
+        resend = min(timeout, cls.RETRY_TIMEOUT)
+        return timeout+retries*(min(cls.FLUSH_SECONDS, resend)+resend)
+
+    def request(self, command, timeout=5, *, retries=None):
+        """retries=None uses the client's setting; 0 fails on the first missing reply."""
         validate_command(command)
         timeout = positive_seconds(timeout)
+        retries = self._retries if retries is None else retries
+        if type(retries) is not int or retries < 0:
+            raise ValueError('Retries must be a nonnegative integer')
         with self._lock:
             if self._broken:
                 raise ConnectionLost('Session is unusable; reconnect and query state before any retry')
@@ -66,56 +89,100 @@ class Client:
             if len(wire)-1 > 128:
                 raise ValueError('Request exceeds board line limit')
             self.request_id += 1
-            deadline = self._clock()+timeout
             try:
-                if self._stop and self._stop.is_set():
-                    raise ConnectionLost('Connection closed')
-                if self.link.write(wire) != len(wire):
-                    raise ConnectionLost('Incomplete command write; outcome unknown, not retrying')
-                raw = bytearray()
-                while self._clock() < deadline:
-                    if self._stop and self._stop.is_set():
-                        raise ConnectionLost('Connection closed; request outcome may be unknown')
-                    available = getattr(self.link, 'in_waiting', 0)
-                    raw.extend(self.link.read(max(1, min(1025-len(raw), available))))
-                    if self._stop and self._stop.is_set():
-                        raise ConnectionLost('Connection closed; request outcome may be unknown')
-                    if self._clock() >= deadline:
+                self._write(wire)
+                response = self._await(command, timeout)
+                resend = min(timeout, self.RETRY_TIMEOUT)
+                for _ in range(retries):
+                    if response is not None:
                         break
-                    if len(raw) > 1024:
-                        raise ProtocolError('Oversized reply')
-                    if b'\n' not in raw:
-                        continue
-                    if raw[-1:] != b'\n' or raw.count(b'\n') != 1:
-                        raise ProtocolError('Unexpected data after reply; reconnect')
-                    # Also detect already-buffered extra lines with fragmented reads.
-                    if getattr(self.link, 'in_waiting', 0):
-                        raise ProtocolError('Unexpected buffered data after reply; reconnect')
-                    try:
-                        response = json.loads(raw.decode('utf-8'), parse_constant=reject_json_constant)
-                    except (ValueError, UnicodeError) as error:
-                        raise ProtocolError('Malformed JSON reply') from error
-                    expected = command.split()[0]
-                    if not isinstance(response, dict) or type(response.get('id')) is not int or response['id'] != self.request_id:
-                        raise ProtocolError('Unexpected reply ID; reconnect, do not replay requests automatically')
-                    if type(response.get('ok')) is not bool or response.get('type') != ('reply' if response['ok'] else 'error'):
-                        raise ProtocolError('Invalid reply envelope')
-                    if response.get('command', expected if not response['ok'] else None) != expected:
-                        raise ProtocolError('Unexpected reply command')
-                    if not response['ok'] and (not isinstance(response.get('code'), str) or not response['code']):
-                        raise ProtocolError('Invalid error reply')
-                    if not response['ok'] and response['code'] in ('ID_CONFLICT', 'STALE_REQUEST'):
-                        raise ProtocolError('Device request-ID session disagrees; reconnect and query state')
-                    self.last_reply = self._clock()
-                    if not response['ok']:
-                        raise CommandError(command, response)
-                    return response
-                raise TimeoutError(f'No reply for {command}; outcome unknown, request was not retried')
+                    self._recovering, self._last_resent = True, self.request_id
+                    self._write(b'\n')
+                    self._discard(min(self.FLUSH_SECONDS, resend))
+                    self._write(wire)
+                    response = self._await(command, resend)
+                if response is None:
+                    attempts = 1+retries
+                    raise TimeoutError(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; '
+                                       'outcome unknown. Reconnect; on Bluetooth, move closer or use USB')
+                self.last_reply = self._clock()
+                if not response['ok']:
+                    raise CommandError(command, response)
+                return response
             except CommandError:
                 raise
             except BaseException:
                 self._broken = True
                 raise
+
+    def _stopped(self, message):
+        if self._stop and self._stop.is_set():
+            raise ConnectionLost(message)
+
+    def _write(self, data):
+        self._stopped('Connection closed; request outcome may be unknown')
+        if self.link.write(data) != len(data):
+            raise ConnectionLost('Incomplete command write; outcome unknown, not retrying')
+
+    def _discard(self, seconds):
+        deadline = self._clock()+seconds
+        while self._clock() < deadline:
+            self._stopped('Connection closed; request outcome may be unknown')
+            self.link.read(max(1, getattr(self.link, 'in_waiting', 0)))
+
+    def _await(self, command, timeout):
+        """The reply to the current ID, or None when none arrived in time."""
+        deadline = self._clock()+timeout
+        raw = bytearray()
+        while self._clock() < deadline:
+            self._stopped('Connection closed; request outcome may be unknown')
+            available = getattr(self.link, 'in_waiting', 0)
+            raw.extend(self.link.read(max(1, min(1025-len(raw), available))))
+            self._stopped('Connection closed; request outcome may be unknown')
+            if self._clock() >= deadline:
+                break
+            while b'\n' in raw:
+                line, _, rest = bytes(raw).partition(b'\n')
+                raw = bytearray(rest)
+                response = self._parse(line, command)
+                if response is None:
+                    continue # A stray line from an earlier resend.
+                trailing = bool(raw) or bool(getattr(self.link, 'in_waiting', 0))
+                if trailing and not self._recovering:
+                    raise ProtocolError('Unexpected data after reply; reconnect')
+                # Leave recovery only once a reply arrived with nothing after it.
+                self._recovering = trailing
+                return response
+            if len(raw) > 1024:
+                if not self._recovering:
+                    raise ProtocolError('Oversized reply')
+                raw.clear() # A fragment merged with a later line: drop it.
+        return None
+
+    def _parse(self, line, command):
+        """Validate one reply line; None for a stray line dropped during recovery."""
+        try:
+            response = json.loads(line.decode('utf-8'), parse_constant=reject_json_constant)
+        except (ValueError, UnicodeError) as error:
+            if self._recovering:
+                return None
+            raise ProtocolError('Malformed JSON reply') from error
+        if not isinstance(response, dict) or type(response.get('id')) is not int or response['id'] != self.request_id:
+            late_duplicate = isinstance(response, dict) and type(response.get('id')) is int and response['id'] <= self._last_resent
+            if self._recovering or late_duplicate:
+                return None
+            raise ProtocolError('Unexpected reply ID; reconnect, do not replay requests automatically')
+        expected = command.split()[0]
+        if type(response.get('ok')) is not bool or response.get('type') != ('reply' if response['ok'] else 'error'):
+            raise ProtocolError('Invalid reply envelope')
+        if response.get('command', expected if not response['ok'] else None) != expected:
+            raise ProtocolError('Unexpected reply command')
+        if not response['ok'] and (not isinstance(response.get('code'), str) or not response['code']):
+            raise ProtocolError('Invalid error reply')
+        if not response['ok'] and response['code'] in ('ID_CONFLICT', 'STALE_REQUEST'):
+            # After a resend, ID_CONFLICT means the board executed a damaged copy of this request.
+            raise ProtocolError('Device request-ID session disagrees; reconnect and query state')
+        return response
 
 
 def open_serial(port):
@@ -137,8 +204,8 @@ class DeviceConnection:
     """One worker owns the port, bounded FIFO and idle heartbeat.
 
     connect()/submit() return Futures for a future GUI. request() and the context
-    manager are blocking conveniences for scripts. Reconnect is explicit and
-    never resubmits commands. Future callbacks can run on the worker; marshal to UI.
+    manager are blocking conveniences for scripts. Client resends a request only
+    under its own ID; reconnect is explicit and never resubmits commands. Future callbacks can run on the worker; marshal to UI.
     """
     def __init__(self, port, *, opener=open_serial, heartbeat_interval=2, reply_timeout=3, settle=.15):
         self.port, self._opener = port, opener
@@ -159,7 +226,8 @@ class DeviceConnection:
         with self._lock:
             age = None if self._last_reply is None else max(0, time.monotonic()-self._last_reply)
             state = self._state
-            if state == 'connected' and age is not None and age > self._interval+self._timeout:
+            # A heartbeat may still be resending: allow its full retry budget.
+            if state == 'connected' and age is not None and age > self._interval+Client.worst_case_seconds(self._timeout):
                 state = 'unresponsive'
             return dict(state=state, port=self.port, transport=self._transport, pending=self._pending,
                         reply_age_s=age, error=self._error, info=dict(self._info) if self._info else None)
@@ -231,7 +299,8 @@ class DeviceConnection:
             if self._stop.wait(self._settle):
                 raise ConnectionLost('Connection cancelled')
             client = Client(link, stop=self._stop)
-            info = client.request('info', timeout=8)
+            # No resend while probing: a silent port is usually another device; try the next one.
+            info = client.request('info', timeout=8, retries=0)
             if info.get('device') != 'Perpetual' or type(info.get('protocol_version')) is not int or info['protocol_version'] != 1:
                 raise ProtocolError('Unexpected device or unsupported protocol version')
             control = client.request('control status', timeout=self._timeout)
