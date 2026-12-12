@@ -31,6 +31,12 @@
 > **New to Perpetual?** Flash the board with the [Quick start](#quick-start), then follow the
 > **[app guide](docs/APP_GUIDE.md)**: it walks you through preparing a flight, step by step.
 
+> [!NOTE]
+> **Just want the app?** Download **Perpetual-Windows.zip** from the
+> **[latest release](https://github.com/rotellini9809/perpetual_code/releases/latest)**, extract
+> the whole `Perpetual` folder and run `Perpetual.exe`. Keep the exe next to its `_internal`
+> folder: it does not start without it. No Python needed.
+
 > [!WARNING]
 > Perpetual drives **pyrotechnic channels** and servo actuators. Bench-test every configuration
 > with the outputs disconnected or in simulation first, and follow your team's and range's
@@ -258,13 +264,14 @@ Compiled objects are cached under `.pio/tests`. Add `--rebuild` to force a clean
 ### Package the desktop app
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File perpetual_app/build.ps1 -Zip
+powershell -ExecutionPolicy Bypass -File perpetual_app/build.ps1
 ```
 
 This builds a portable Windows app with PyInstaller:
 
 - `.pio\desktop_dist\Perpetual\Perpetual.exe`: keep the exe next to its `_internal` folder.
-- `.pio\desktop_dist\Perpetual-windows-x64.zip`: the same folder, zipped for sharing.
+- `.pio\desktop_dist\Perpetual-Windows.zip`: the same folder, zipped for sharing. This is the
+  file attached to each [release](https://github.com/rotellini9809/perpetual_code/releases).
 
 The build is unsigned, so Windows SmartScreen may warn the first time it runs
 (**More info → Run anyway**). Add `-SkipInstall` to reuse the dependencies already installed.
