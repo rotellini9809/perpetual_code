@@ -264,7 +264,7 @@ class MainWindow(QMainWindow):
         self.controller.command(command)
 
     def log(self,kind,text):
-        mark={'tx':'→','rx':'←','error':'!'}.get(kind,'·')
+        mark={'tx':'→','rx':'←','error':'!','warning':'~'}.get(kind,'·')
         self.console.appendPlainText(f'{datetime.now():%H:%M:%S}  {mark}  {text}')
 
     def closeEvent(self,event):

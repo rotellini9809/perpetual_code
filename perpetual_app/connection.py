@@ -80,6 +80,8 @@ class ConnectionSession(QObject):
                       t('Connecting… {port}',port=self._candidate.label))
         try:
             self.client=self._factory(self._candidate.device)
+            # Resends of lost replies go to the console; emitted from the port worker, queued to the UI.
+            if hasattr(self.client,'observer'): self.client.observer=lambda text:self.logged.emit('warning',text)
             self._watch('connect',self.client.connect())
         except Exception as error: self._connect_failed(error)
 

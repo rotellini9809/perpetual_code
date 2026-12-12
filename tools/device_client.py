@@ -58,12 +58,14 @@ class Client:
     RETRY_TIMEOUT = 3 # Upper bound on the wait after each resend, in seconds.
     FLUSH_SECONDS = .5 # Input discarded after the LF that ends a partial line.
 
-    def __init__(self, link, *, clock=time.monotonic, stop=None, retries=RETRIES):
+    def __init__(self, link, *, clock=time.monotonic, stop=None, retries=RETRIES, observer=None):
         self.link, self.request_id = link, 0
         self.last_reply = None
         self._clock, self._stop = clock, stop
         self._lock, self._broken = threading.Lock(), False
         self._retries = retries
+        self._observer = observer # Called with one line of text for each resend and recovery.
+        self._received = self._dropped = 0 # Bytes read and stray lines dropped by the last wait.
         self._recovering = False # Stray lines may still arrive from an earlier resend.
         self._last_resent = 0 # Highest ID resent: later lines with an ID up to it are duplicates.
 
@@ -92,15 +94,25 @@ class Client:
             try:
                 self._write(wire)
                 response = self._await(command, timeout)
-                resend = min(timeout, self.RETRY_TIMEOUT)
-                for _ in range(retries):
+                resend, waited, dropped = min(timeout, self.RETRY_TIMEOUT), timeout, 0
+                started = self._clock() if response is None and retries else 0
+                for attempt in range(1, retries+1):
                     if response is not None:
                         break
                     self._recovering, self._last_resent = True, self.request_id
                     self._write(b'\n')
-                    self._discard(min(self.FLUSH_SECONDS, resend))
+                    flushed = self._discard(min(self.FLUSH_SECONDS, resend))
+                    # What arrived tells the two failures apart: nothing at all (request or reply
+                    # lost whole, or the link stalled) or part of a line (bytes lost inside it).
+                    seen = 'nothing received' if not self._received else f'{self._received} bytes received, no complete reply'
+                    self._notify(f'Reply to @{self.request_id} {command} missing after {waited:g} s ({seen}'
+                                 + (f', {flushed} more bytes discarded' if flushed else '') + f'); resending {attempt}/{retries}')
                     self._write(wire)
-                    response = self._await(command, resend)
+                    response, waited = self._await(command, resend), resend
+                    dropped += self._dropped
+                    if response is not None:
+                        self._notify(f'@{self.request_id} {command} recovered by resend {attempt} after '
+                                     f'{self._clock()-started+timeout:.1f} s' + (f', {dropped} stray lines dropped' if dropped else ''))
                 if response is None:
                     attempts = 1+retries
                     raise TimeoutError(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; '
@@ -124,20 +136,31 @@ class Client:
         if self.link.write(data) != len(data):
             raise ConnectionLost('Incomplete command write; outcome unknown, not retrying')
 
+    def _notify(self, text):
+        if self._observer:
+            try:
+                self._observer(text)
+            except Exception:
+                pass # Diagnostics never break the protocol.
+
     def _discard(self, seconds):
-        deadline = self._clock()+seconds
+        """Drop input for a while; returns the number of bytes dropped."""
+        deadline, dropped = self._clock()+seconds, 0
         while self._clock() < deadline:
             self._stopped('Connection closed; request outcome may be unknown')
-            self.link.read(max(1, getattr(self.link, 'in_waiting', 0)))
+            dropped += len(self.link.read(max(1, getattr(self.link, 'in_waiting', 0))))
+        return dropped
 
     def _await(self, command, timeout):
         """The reply to the current ID, or None when none arrived in time."""
         deadline = self._clock()+timeout
         raw = bytearray()
+        self._received = self._dropped = 0
         while self._clock() < deadline:
             self._stopped('Connection closed; request outcome may be unknown')
             available = getattr(self.link, 'in_waiting', 0)
-            raw.extend(self.link.read(max(1, min(1025-len(raw), available))))
+            data = self.link.read(max(1, min(1025-len(raw), available)))
+            raw.extend(data); self._received += len(data)
             self._stopped('Connection closed; request outcome may be unknown')
             if self._clock() >= deadline:
                 break
@@ -146,6 +169,7 @@ class Client:
                 raw = bytearray(rest)
                 response = self._parse(line, command)
                 if response is None:
+                    self._dropped += 1
                     continue # A stray line from an earlier resend.
                 trailing = bool(raw) or bool(getattr(self.link, 'in_waiting', 0))
                 if trailing and not self._recovering:
@@ -213,6 +237,7 @@ class DeviceConnection:
         if not isinstance(settle, (int, float)) or not math.isfinite(settle) or settle < 0:
             raise ValueError('Port settling delay must be finite and nonnegative')
         self._settle = settle
+        self.observer = None # Optional callable(text) for resend diagnostics; runs on the worker.
         self._lock = threading.Lock()
         self._thread = None
         self._state, self._error, self._pending = 'disconnected', None, None
@@ -298,7 +323,7 @@ class DeviceConnection:
             link = self._opener(self.port)
             if self._stop.wait(self._settle):
                 raise ConnectionLost('Connection cancelled')
-            client = Client(link, stop=self._stop)
+            client = Client(link, stop=self._stop, observer=self.observer)
             # No resend while probing: a silent port is usually another device; try the next one.
             info = client.request('info', timeout=8, retries=0)
             if info.get('device') != 'Perpetual' or type(info.get('protocol_version')) is not int or info['protocol_version'] != 1:

@@ -383,6 +383,21 @@ def check_shared_connection():
     assert client.request('config apply',.05)['ok'] and executed==['config apply']
     assert port.identities==[1,1] and port.flushes==1
     assert client.request('ping')['message']=='PONG' and port.identities[-1]==2
+    # Each resend and the recovery are reported, telling silence apart from a cut-short line.
+    notes=[]
+    handler, executed = board_cache(lambda attempt,_:'reply' if attempt==1 else None)
+    port=Port(handler); client=Client(port,observer=notes.append)
+    assert client.request('status',.05)['ok'] and len(notes)==2
+    assert notes[0].startswith('Reply to @1 status missing after 0.05 s (nothing received') and notes[0].endswith('resending 1/2')
+    assert notes[1].startswith('@1 status recovered by resend 1 after ')
+    notes.clear()
+    port=Port(lambda command,identity,response:b'{"id":1,"ty' if not port.commands[:-1] else response)
+    client=Client(port,observer=notes.append)
+    assert client.request('status',.05)['ok'] and '11 bytes received, no complete reply' in notes[0]
+    def broken_observer(_): raise RuntimeError('UI gone')
+    handler, _ = board_cache(lambda attempt,_:'reply' if attempt==1 else None)
+    port=Port(handler); client=Client(port,observer=broken_observer)
+    assert client.request('ping',.05)['ok'] # A failing observer never breaks the protocol.
     # A lost request: the resend is the first copy the board executes.
     handler, executed = board_cache(lambda attempt,_:'request' if attempt==1 else None)
     port=Port(handler); client=Client(port)
