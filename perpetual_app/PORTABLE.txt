@@ -1,6 +1,7 @@
-PERPETUAL · FLIGHT CONSOLE · EARLY TEST BUILD
+PERPETUAL · FLIGHT CONSOLE · v0.1.0
 
-This is an early test build for the Perpetual flight computer, not a stable release.
+Desktop app for the Perpetual flight computer. Every feature was tested on the bench and
+works correctly; the system has not been flight tested yet.
 
 START
 Extract the whole folder and run Perpetual.exe. Keep the _internal folder next to it.
