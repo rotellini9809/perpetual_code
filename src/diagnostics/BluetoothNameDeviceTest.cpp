@@ -81,6 +81,7 @@ void help() {
   Serial.println("status | probe | at AT | at AT+VERSION | at AT+NAME | at AT+NAMB");
   Serial.println("at AT+STAT | at AT+LADDR | at AT+BTMODE | module reboot (AT+RESET; drops radio links)");
   Serial.println("module baud 9600|230400|600000 (explicit JDY-34 setting, disconnected links only)");
+  Serial.println("module mtu 0|1 (SPP packet size: 0 factory high speed, 1 compatible; MAIN sets 1 at startup)");
   Serial.println("baud <rate> (MCU only) | gate low|high | eol crlf|cr|lf|none");
   Serial.println("name set \"Perpetual\" : AT -> NAME set/read -> NAMB set/read; module memory only.");
 }
@@ -172,6 +173,18 @@ void command(const char *line) {
     if (!reply.total && !reply.overflow) exchange("AT+BAUD");
     const bool verified=reply.matches(nullptr,"+BAUD",setting);
     Serial.printf("BAUD_RESULT verified=%u baud=%lu\n",unsigned(verified),(unsigned long)baud); return;
+  }
+  if (!std::strcmp(line,"module mtu 1") || !std::strcmp(line,"module mtu 0")) {
+    // SPP packet size towards the PC: 0 high speed (factory), 1 "compatible low speed". Stored in
+    // module memory; read back to verify.
+    const char *value = line[11]=='1' ? "1" : "0";
+    exchange("AT+VERSION");
+    if (!reply.matches("+JDY-34-SPP-BLE-V1.52") || reply.overflow) { Serial.println("MTU_RESULT verified=0 reason=MODEL"); return; }
+    exchange(value[0]=='1' ? "AT+MTU1" : "AT+MTU0");
+    const bool ack = reply.acknowledged();
+    exchange("AT+MTU");
+    const bool verified = reply.matches(nullptr,"+MTU",value);
+    Serial.printf("MTU_RESULT ack=%u verified=%u mtu=%s\n",unsigned(ack),unsigned(verified),value); return;
   }
   if (!std::strcmp(line,"module reboot")) {
     digitalWrite(PWRC_BLE,LOW); gateHigh = false; delay(250);
