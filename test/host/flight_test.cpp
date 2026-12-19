@@ -656,11 +656,11 @@ void run() {
 }
 }
 
-#include "airbrakes_cases.h"
+#include "surfaces_cases.h"
 #include "imu_calibration_cases.h"
 int main() {
   test_imu_calibration::run();
-  test_airbrakes::run();
+  test_surfaces::run();
   std::puts("  run_controller"); std::fflush(stdout);
   test_run_controller::run();
   std::puts("  flight_runtime"); std::fflush(stdout);

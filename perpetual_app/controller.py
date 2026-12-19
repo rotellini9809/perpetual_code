@@ -22,7 +22,7 @@ OPERATION, POLL, PREVIEW, DOWNLOAD, SIMULATION_START = 'operation', 'poll', 'ser
 READS = dict(status='status',preflight='preflight',sensors='sensors',sim='sim status',events='sim events',
              control='control status',capabilities='capabilities',bluetooth='bluetooth status',
              orientation='config orientation',imu_calibration='imu status',machine='config machine',
-             airbrakes='config airbrakes',airbrake_status='airbrake status')
+             surfaces='config surfaces',surface_status='surface status')
 # A manual pyro continuity check is shown for this long; disarming clears it at once.
 PYRO_CHECK_VALID_S = 600
 # Page indices in the window's sidebar order; Controller.page holds the visible one.
@@ -43,7 +43,7 @@ REASONS = { # English; error messages use them as they are, the Dashboard checkl
     'PHYSICAL_SERVOS_PREPARED':'Servos still prepared: use Release servos and update the board firmware',
     'ORIENTATION_NOT_READY':'Board orientation to save in Settings',
     'CONFIG_INVALID':'Invalid configuration',
-    'AIRBRAKES_SETTING_INVALID':'Airbrake enable to save again in Settings',
+    'SURFACES_SETTING_INVALID':'Control surface enable to save again in Settings',
     'STATE_MACHINE_INVALID':'State machine to save again in Settings',
     'DRAFT_ACTIVE':'Board draft still active', 'BUSY':'Board busy',
     'OUTPUT_ALREADY_ASSIGNED':'Channel already assigned: each channel can belong to only one rule',
@@ -66,6 +66,8 @@ def error_text(error,plan=None):
                 text += f' · PYRO {index+1}: pulse length missing or out of range'
             elif validation=='InvalidServoSettings':
                 text += f' · SERVO {index+1}: settings incomplete or out of range. Check Channels → SERVO {index+1}'
+            elif validation=='ServoPositionsEqual':
+                text += f' · SERVO {index+1}: the 0% and 100% positions are the same, so the servo would never move. Set two different positions in Channels → SERVO {index+1}'
             else:
                 text += f' · {validation}'
                 if details.get('rule_id'): text += ' · '+rule_label(plan.rules if plan else [],details['rule_id'])
@@ -87,8 +89,8 @@ class AppState:
     bluetooth_restart: str = '' # Name being applied while the module restarts after a rename over Bluetooth.
     pyro_continuity: dict = field(default_factory=dict)
     orientation: dict = field(default_factory=dict)
-    airbrakes: dict = field(default_factory=dict)
-    airbrake_status: dict = field(default_factory=dict)
+    surfaces: dict = field(default_factory=dict)
+    surface_status: dict = field(default_factory=dict)
     machine: dict = field(default_factory=dict)
     setting_drafts: dict = field(default_factory=dict) # Local form values; operational state above is acknowledged by the board.
     capabilities: dict = field(default_factory=dict)
@@ -120,7 +122,7 @@ class AppState:
     def saved_setting(self,group):
         if group=='orientation': return self.orientation.get('up_axis')
         if group=='machine': return self.machine.get('bistage',False),self.machine.get('minimum_coast_velocity',0)
-        if group=='airbrakes': return self.airbrakes.get('enabled',False)
+        if group=='surfaces': return self.surfaces.get('enabled',False)
         raise ValueError('Unknown setting: '+group)
 
     def local_setting(self,group): return self.setting_drafts.get(group,self.saved_setting(group))
@@ -239,7 +241,7 @@ class Controller(QObject):
         if self._download_cancel: self._download_cancel.set(); self._download_cancel=None
         if self.state.download.get('state') in ('downloading','cancelling'): self.state.download['state']='interrupted'
         if starting:
-            for key in ('status','preflight','pyro_continuity','sim','events','sensors','sensor_availability','orientation','machine','airbrakes','airbrake_status','imu_calibration','bluetooth'): setattr(self.state,key,{})
+            for key in ('status','preflight','pyro_continuity','sim','events','sensors','sensor_availability','orientation','machine','surfaces','surface_status','imu_calibration','bluetooth'): setattr(self.state,key,{})
 
     def _connection_update(self, snapshot, message, error):
         if self._bluetooth_restart and snapshot.get('state') in ('error','unresponsive','disconnected','disconnecting'):
@@ -259,17 +261,17 @@ class Controller(QObject):
         plan,meta,view=read_plan(client)
         return dict(plan=plan,meta=meta,view=view)
 
-    def save_airbrakes(self,enabled):
+    def save_surfaces(self,enabled):
         state=self.state
-        if not state.editable or state.dirty or state.staged or state.sim.get('active') or state.status.get('sensor_hil_active') or not state.airbrakes: return
+        if not state.editable or state.dirty or state.staged or state.sim.get('active') or state.status.get('sensor_hil_active') or not state.surfaces: return
         client=self.connection
         def save():
-            reply=self.request(client,'config airbrakes '+('on' if enabled else 'off'),60)
-            if not all(reply.get(k) is True for k in ('persisted','verified')): raise RuntimeError('Airbrake save not confirmed')
-            setting=self.request(client,READS['airbrakes'])
-            if setting.get('enabled')!=enabled or not setting.get('ready'): raise RuntimeError('Airbrake setting verification failed')
-            return dict(saved_setting='airbrakes',airbrakes=setting,**self._read(client,'airbrake_status','status','preflight'))
-        self._job(t('Saving airbrakes'),save)
+            reply=self.request(client,'config surfaces '+('on' if enabled else 'off'),60)
+            if not all(reply.get(k) is True for k in ('persisted','verified')): raise RuntimeError('Control surface save not confirmed')
+            setting=self.request(client,READS['surfaces'])
+            if setting.get('enabled')!=enabled or not setting.get('ready'): raise RuntimeError('Control surface setting verification failed')
+            return dict(saved_setting='surfaces',surfaces=setting,**self._read(client,'surface_status','status','preflight'))
+        self._job(t('Saving control surfaces'),save)
 
     def save_machine(self,bistage,minimum):
         state=self.state
@@ -292,7 +294,7 @@ class Controller(QObject):
         client=self.connection
         def read():
             return self._read(client,'status','capabilities','imu_calibration','control','preflight','sensors',
-                              'configuration','sim','orientation','machine','airbrakes','airbrake_status','bluetooth')
+                              'configuration','sim','orientation','machine','surfaces','surface_status','bluetooth')
         self._job(t('Synchronizing board'),read)
 
     def reload_config(self):
@@ -353,10 +355,10 @@ class Controller(QObject):
         if command=='status': return dict(status=response),()
         if command.startswith('preflight'): return (dict(preflight=response) if response.get('requested_mode')!='simulation' else {}),()
         if command=='sensors': return dict(sensors=response),()
-        if command=='airbrake status': return dict(airbrake_status=response),()
+        if command=='surface status': return dict(surface_status=response),()
         if command=='pyro continuity': return dict(pyro_continuity=dict(response,expires_at=time.monotonic()+PYRO_CHECK_VALID_S)),()
         if command.startswith('imu '): return dict(imu_calibration=response),('preflight','status')
-        if command.startswith('config airbrakes'): return {},('airbrakes','airbrake_status')
+        if command.startswith('config surfaces'): return {},('surfaces','surface_status')
         if command.startswith('sim '): return {},('sim','status')
         if command in ('arm','disarm','ds','sleep','wake') or command.startswith('servo arm') or command=='servo release':
             return {},('status',)+(() if command=='sleep' else ('preflight',))+(('sensors',) if command=='wake' else ())+(('sim',) if command in ('disarm','ds') else ())
@@ -402,7 +404,7 @@ class Controller(QObject):
             result=self._read(client,'status','preflight')
             if format_memory: result.update(flights=[],flight={})
             else: result.update(reset_settings=True,applied=True,**self._read(client,'configuration','control'),
-                               orientation=self.request(client,'config orientation'),**self._read(client,'machine','airbrakes','airbrake_status'))
+                               orientation=self.request(client,'config orientation'),**self._read(client,'machine','surfaces','surface_status'))
             return result
         self._job(t('Formatting memory') if format_memory else t('Restoring factory settings'),perform)
 
@@ -632,7 +634,7 @@ class Controller(QObject):
 
     def _apply_settings(self, result):
         state=self.state
-        for key in ('airbrakes','airbrake_status'):
+        for key in ('surfaces','surface_status'):
             if key in result: setattr(state,key,result[key])
         if result.get('reset_settings'): state.setting_drafts.clear()
         elif result.get('saved_setting'): state.setting_drafts.pop(result['saved_setting'],None)

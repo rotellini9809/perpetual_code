@@ -74,11 +74,11 @@ The commit page holds magic 0x43564450 ("PDVC"), the header CRC and its compleme
 | 3 | Rules | configuration codec version (u16, 3), then the [codec v3 package](#configuration-codec-v3) (at most 4094 bytes) |
 | 4 | IMU identity revoked | empty; its presence revokes the factory identity |
 | 5 | State machine | 5 bytes: bistage (u8 0/1), minimum COAST 1 velocity (float32 m/s) |
-| 6 | Airbrakes | 1 byte: enabled 0/1 |
+| 6 | Control surfaces | 1 byte: enabled 0/1 |
 
 Each setting is its own type, so damage to one never resets another. A missing type means "not
 set": no rules (`Missing`), orientation unconfigured (physical arm blocked with
-ORIENTATION_NOT_READY), normal state machine, airbrakes disabled, no calibration.
+ORIENTATION_NOT_READY), normal state machine, control surfaces disabled, no calibration.
 
 **Reading.** Pick the active bank, then walk pages from 2. A header with valid magic and CRC owns
 its declared extent: with a matching payload CRC, type version and commit it is a record; any
@@ -132,9 +132,9 @@ checked before bounded decoding. Payload field order:
    firmware wrote zero here. The offline downloader exports this field as `delay_ms` from
    each frozen recording snapshot.
 
-7. Continuous airbrake rule: servo channel mask (u8, bits 0..3), condition count (u8),
+7. Continuous control surface rule: servo channel mask (u8, bits 0..3), condition count (u8),
    followed by that many conditions with the same 19-byte encoding. Mask zero disables
-   control; enabled rules require 1..8 AND conditions. See [Airbrakes](AIRBRAKES.md).
+   control; enabled rules require 1..8 AND conditions. See [Control surfaces](CONTROL_SURFACES.md).
 
 Kind/comparison/phase encodings follow the explicit current declarations in
 `RecoveryConfiguration.h`; changing their numeric meanings requires a format version change.
@@ -283,7 +283,7 @@ page is programmed once between erases. Creation is acknowledged only after deco
 normal read path.
 
 The header omits a flight ID, firmware ID, launch pressure, ranges and nominal rate. The
-sequence remains directory/block bookkeeping. The airbrake law version is frozen separately. Current header v8 always reserves the final
+sequence remains directory/block bookkeeping. The control surface law version is frozen separately. Current header v8 always reserves the final
 summary; v1..v7/unknown headers are rejected without migration. Layout equations are:
 
 ```text
@@ -353,10 +353,10 @@ fill one 64 KiB block and a block never straddles two.
 | 40 | 1 | Phase in effect before the first record (same mapping as v3) |
 | 41 | 1 | Abort reason in effect before the first record |
 | 42 | 2 | Battery mV in effect before the first record; FFFF unavailable |
-| 44 | 2 | Airbrake flags in effect before the first record |
-| 46 | 1 | Airbrake failed-condition bitmask |
-| 47 | 1 | Airbrake channel mask (bits 0..3) |
-| 48 | 8 | Airbrake openings ch 1..4, u16 0..10000; FFFF unassigned |
+| 44 | 2 | Control surface flags in effect before the first record |
+| 46 | 1 | Control surface failed-condition bitmask |
+| 47 | 1 | Control surface channel mask (bits 0..3) |
+| 48 | 8 | Control surface openings ch 1..4, u16 0..10000; FFFF unassigned |
 | 56 | 8 | Reserved FF |
 | 64 | 1724 | Records, then FF to the end of the payload |
 | 1788 | 4 | CRC-32/ISO-HDLC over body bytes 0..1787 |
@@ -376,7 +376,7 @@ of the extent is in use.
 
 Each record starts with a tag byte: bits 7..5 type, bits 4..0 flags. Undefined flag bits must be
 zero. Tag 0xFF ends the payload (erased flash). Records appear in time order. One IMU sample
-produces one group: optional STATUS, BATTERY, AIRBRAKE, GAP, TIME and BARO records, then its
+produces one group: optional STATUS, BATTERY, CONTROL SURFACE, GAP, TIME and BARO records, then its
 FRAME. Auxiliary records belong to the FRAME that follows them. A group (at most 63 bytes) is
 never split across blocks.
 
@@ -386,7 +386,7 @@ never split across blocks.
 | 2 | BARO | 8 | u16 age us (FRAME time minus barometer sample time); u24 pressure in 1/64 Pa; i16 temperature in 0.01 C |
 | 3 | STATUS | 3 | u8 phase; u8 abort reason |
 | 4 | BATTERY | 3 | u16 mV, FFFF unavailable |
-| 5 | AIRBRAKE | 5 + 2n | u16 flags; u8 failed conditions; u8 channel mask; u16 opening for each set mask bit, ascending |
+| 5 | CONTROL SURFACE | 5 + 2n | u16 flags; u8 failed conditions; u8 channel mask; u16 opening for each set mask bit, ascending |
 | 6 | GAP | 3 | u16 count of IMU samples not stored before the next FRAME (>= 1) |
 | 7 | TIME | 5 | u32 dt for the next FRAME, used when dt > 65534 us; tag must be exactly 0xE0 |
 
@@ -485,12 +485,12 @@ about 3 s over USB.
 One row per FRAME, in order:
 
 ```text
-t_us,imu_seq,pad_history,gap_before,raw_ax,raw_ay,raw_az,raw_gx,raw_gy,raw_gz,accelX,accelY,accelZ,gyroX,gyroY,gyroZ,pressure,temp,z_est,vz_est,az_est,roll,pitch,yaw,state,abort_reason,battery_v,airbrake_1_pct,airbrake_2_pct,airbrake_3_pct,airbrake_4_pct,airbrake_flags,airbrake_failed_conditions,airbrake_channel_mask
+t_us,imu_seq,pad_history,gap_before,raw_ax,raw_ay,raw_az,raw_gx,raw_gy,raw_gz,accelX,accelY,accelZ,gyroX,gyroY,gyroZ,pressure,temp,z_est,vz_est,az_est,roll,pitch,yaw,state,abort_reason,battery_v,surface_1_pct,surface_2_pct,surface_3_pct,surface_4_pct,surface_flags,surface_failed_conditions,surface_channel_mask
 ```
 
 `raw_*` are the stored codes (empty for calibrated-body flights); `accel*`/`gyro*` are calibrated
 BODY m/s^2 and rad/s. `pressure` (hPa) and `temp` (C) are filled only on rows whose group had a
-BARO record. State, battery and airbrake columns carry the last value forward. Invalid or
+BARO record. State, battery and control surface columns carry the last value forward. Invalid or
 missing values are empty cells. `gap_before` is the number of samples not stored before the row.
 
 ## Final summary v1
@@ -551,8 +551,8 @@ use explicit `flights format` to start with the new format. The rule codec is v3
 | 192 | 1 | Bistage selected: 0 normal, 1 bistage |
 | 193 | 3 | Reserved FF |
 | 196 | 4 | Minimum COAST 1 velocity, float32 m/s |
-| 200 | 4 | Compiled airbrake law version, u32 |
-| 204 | 1 | Airbrakes enabled at startup, strictly 0/1 |
+| 200 | 4 | Compiled control surface law version, u32 |
+| 204 | 1 | Control surfaces enabled at startup, strictly 0/1 |
 | 205 | 3 | Reserved FF |
 | 208 | 12 | XYZ accelerometer scales, float32; FF for BODY input |
 | 220 | 4 | Device accelerometer calibration revision, u32; FF for BODY input |
@@ -563,6 +563,6 @@ than inventing a physical calibration. The finite barometric reference is still 
 All remaining descriptor padding stays FF. `flights calibration <sequence>` exports this
 snapshot separately to keep replies bounded; the downloader stores it under `calibration`
 in the flight JSON sidecar. No current device settings are consulted when displaying it.
-Offset 200 freezes `AirbrakeLawVersion` and 204 the saved airbrake enable flag; the immutable
-configuration snapshot includes the airbrake channel mask and AND conditions. Airbrakes do not
+Offset 200 freezes `SurfaceLawVersion` and 204 the saved control surface enable flag; the immutable
+configuration snapshot includes the control surface channel mask and AND conditions. Control surfaces do not
 allocate once-only output-start slots; their continuous state belongs to sample records.

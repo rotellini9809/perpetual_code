@@ -292,7 +292,7 @@ def check_shared_connection():
                 self.flushes += 1; return 1
             identity, command = wire.decode('ascii').rstrip('\n').split(' ',1)
             identity = int(identity[1:]); self.commands.append(command); self.identities.append(identity)
-            values = {'info':dict(device='Perpetual',protocol_version=1),
+            values = {'info':dict(device='Perpetual',protocol_version=2),
                       'control status':dict(transport='bluetooth',owner='none'), 'ping':dict(message='PONG')}
             response = dict(id=identity,type='reply',command=command.split()[0],ok=True,**values.get(command,{}))
             if self.handler:
@@ -369,8 +369,8 @@ def check_shared_connection():
         error=fails(TimeoutError,lambda:client.request(command,.02))
         assert port.commands==[command] and not port.flushes and 'not resent' in str(error), command
     from device_client import read_only
-    for command in ('status','  config   show ','rule show 1','flights list 0','flights block 49 0 0','airbrake show',
-                    'airbrake show 2','servo show 3','config orientation','imu status','pyro continuity'):
+    for command in ('status','  config   show ','rule show 1','flights list 0','flights block 49 0 0','surface show',
+                    'surface show 2','servo show 3','config orientation','imu status','pyro continuity'):
         assert read_only(command), command
     port=Port(lambda *_:None); client=Client(port) # Per-request override, as in the connection handshake.
     for bad in (-1,1.0,True): fails(ValueError,lambda:client.request('info',.02,retries=bad))
@@ -517,7 +517,7 @@ def check_shared_connection():
     for future in queued: fails(ConnectionLost,lambda:future.result(1))
     assert port.commands==['info','control status','blocked'] and port.closed
 
-    for key,value in (('device','Other'),('protocol_version',2),('protocol_version',True)):
+    for key,value in (('device','Other'),('protocol_version',1),('protocol_version',True)):
         port=Port(lambda command,identity,response:dict(response,**{key:value}) if command=='info' else response)
         connection=DeviceConnection('OTHER',opener=lambda _:port,settle=0)
         fails(ProtocolError,lambda:connection.connect().result(1)); wait_for(lambda:port.closed)

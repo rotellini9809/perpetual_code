@@ -6,12 +6,12 @@
 void ConfigurationService::boot(bool storageReady) {
   if (runLocked_) return;
   storageReady_ = storageReady; drafting_ = false; appliedValid_ = false;
-  upAxis_=0; orientationReady_=false; machine_={}; machineReady_=false; airbrakesEnabled_=false; airbrakesReady_=false;
+  upAxis_=0; orientationReady_=false; machine_={}; machineReady_=false; surfacesEnabled_=false; surfacesReady_=false;
   if (!storageReady) { loadError_ = storage::ConfigError::Io; return; }
   appliedValid_ = store_.load(applied_, limits_); loadError_ = store_.error();
   orientationReady_=store_.loadOrientation(upAxis_);
   machineReady_=store_.loadStateMachine(machine_);
-  airbrakesReady_=store_.loadAirbrakes(airbrakesEnabled_);
+  surfacesReady_=store_.loadSurfaces(surfacesEnabled_);
 }
 
 const char *ConfigurationService::factoryReset() {
@@ -21,19 +21,19 @@ const char *ConfigurationService::factoryReset() {
   appliedValid_=false; drafting_=false; orientationReady_=false; machineReady_=false;
   if (!store_.clear(disarmed_)) { loadError_=store_.error(); storageReady_=false; return "STORAGE_ERROR"; }
   upAxis_=0; orientationReady_=false;
-  machine_={}; machineReady_=true; airbrakesEnabled_=false; airbrakesReady_=true;
+  machine_={}; machineReady_=true; surfacesEnabled_=false; surfacesReady_=true;
   applied_={}; draft_={}; loadError_=storage::ConfigError::Missing;
   return nullptr;
 }
 
-const char *ConfigurationService::setAirbrakes(bool enabled) {
+const char *ConfigurationService::setSurfaces(bool enabled) {
   if (runLocked_) return "BUSY";
   if (!disarmed_) return "ARMED";
   if (drafting_) return "DRAFT_ACTIVE";
   if (!storageReady_) return "STORAGE_ERROR";
-  bool verified=false; airbrakesReady_=false;
-  if (!store_.saveAirbrakes(enabled,disarmed_) || !store_.loadAirbrakes(verified) || verified!=enabled) return "STORAGE_ERROR";
-  airbrakesEnabled_=verified; airbrakesReady_=true; return nullptr;
+  bool verified=false; surfacesReady_=false;
+  if (!store_.saveSurfaces(enabled,disarmed_) || !store_.loadSurfaces(verified) || verified!=enabled) return "STORAGE_ERROR";
+  surfacesEnabled_=verified; surfacesReady_=true; return nullptr;
 }
 const char *ConfigurationService::setStateMachine(const recovery::StateMachineSettings &settings) {
   if (runLocked_) return "BUSY";
@@ -162,8 +162,8 @@ const char *ConfigurationService::removeRule(recovery::RuleId id, recovery::Rule
   if (referencingRule) *referencingRule = 0;
   if (const char *error = editError()) return error;
   auto *rule = findRule(id); if (!rule) return "INVALID_ARGUMENT";
-  for (std::size_t j=0;j<draft_.airbrakes.conditionCount;++j)
-    if (draft_.airbrakes.conditions[j].kind==recovery::ConditionKind::TimeSinceRule && draft_.airbrakes.conditions[j].reference==id)
+  for (std::size_t j=0;j<draft_.surfaces.conditionCount;++j)
+    if (draft_.surfaces.conditions[j].kind==recovery::ConditionKind::TimeSinceRule && draft_.surfaces.conditions[j].reference==id)
       return "RULE_REFERENCED";
   for (std::size_t i = 0; i < draft_.ruleCount; ++i)
     for (std::size_t j = 0; j < draft_.rules[i].conditionCount; ++j) {
@@ -222,27 +222,27 @@ const char *ConfigurationService::unassignOutput(recovery::RuleId id, recovery::
   return "INVALID_ARGUMENT";
 }
 
-const char *ConfigurationService::setAirbrakeChannels(uint32_t mask) {
+const char *ConfigurationService::setSurfaceChannels(uint32_t mask) {
   if (const char *error=editError()) return error;
   if (mask>15) return "INVALID_ARGUMENT";
-  draft_.airbrakes.channelMask=uint8_t(mask); return nullptr;
+  draft_.surfaces.channelMask=uint8_t(mask); return nullptr;
 }
-const char *ConfigurationService::addAirbrakeCondition(const recovery::Condition &condition) {
+const char *ConfigurationService::addSurfaceCondition(const recovery::Condition &condition) {
   if (const char *error=editError()) return error;
-  auto &airbrakes=draft_.airbrakes;
-  if (airbrakes.conditionCount>=recovery::MaxConditions || !editableCondition(condition)) return "INVALID_ARGUMENT";
-  airbrakes.conditions[airbrakes.conditionCount++]=condition; return nullptr;
+  auto &surfaces=draft_.surfaces;
+  if (surfaces.conditionCount>=recovery::MaxConditions || !editableCondition(condition)) return "INVALID_ARGUMENT";
+  surfaces.conditions[surfaces.conditionCount++]=condition; return nullptr;
 }
-const char *ConfigurationService::replaceAirbrakeCondition(std::size_t index,const recovery::Condition &condition) {
+const char *ConfigurationService::replaceSurfaceCondition(std::size_t index,const recovery::Condition &condition) {
   if (const char *error=editError()) return error;
-  auto &airbrakes=draft_.airbrakes;
-  if (index>=airbrakes.conditionCount || !editableCondition(condition)) return "INVALID_ARGUMENT";
-  airbrakes.conditions[index]=condition; return nullptr;
+  auto &surfaces=draft_.surfaces;
+  if (index>=surfaces.conditionCount || !editableCondition(condition)) return "INVALID_ARGUMENT";
+  surfaces.conditions[index]=condition; return nullptr;
 }
-const char *ConfigurationService::removeAirbrakeCondition(std::size_t index) {
+const char *ConfigurationService::removeSurfaceCondition(std::size_t index) {
   if (const char *error=editError()) return error;
-  auto &airbrakes=draft_.airbrakes;
-  if (index>=airbrakes.conditionCount) return "INVALID_ARGUMENT";
-  for (std::size_t i=index+1;i<airbrakes.conditionCount;++i) airbrakes.conditions[i-1]=airbrakes.conditions[i];
-  airbrakes.conditions[--airbrakes.conditionCount]={}; return nullptr;
+  auto &surfaces=draft_.surfaces;
+  if (index>=surfaces.conditionCount) return "INVALID_ARGUMENT";
+  for (std::size_t i=index+1;i<surfaces.conditionCount;++i) surfaces.conditions[i-1]=surfaces.conditions[i];
+  surfaces.conditions[--surfaces.conditionCount]={}; return nullptr;
 }

@@ -52,13 +52,13 @@ bool RuleEngine::conditionTrue(const Condition &condition, uint64_t now,
   }
   return false;
 }
-uint8_t RuleEngine::airbrakeConditions(uint64_t now, const FlightSnapshot &snapshot) const {
+uint8_t RuleEngine::surfaceConditions(uint64_t now, const FlightSnapshot &snapshot) const {
   uint8_t failedMask=0;
   const bool phaseValid=snapshot.phaseValid && uint8_t(snapshot.phase)<=uint8_t(FlightPhase::Abort) && fresh(now,snapshot.phaseMeasuredMs);
   const bool altitudeFresh=snapshot.altitude.valid && std::isfinite(snapshot.altitude.value) && fresh(now,snapshot.altitude.measuredMs);
   const bool velocityFresh=snapshot.verticalVelocity.valid && std::isfinite(snapshot.verticalVelocity.value) && fresh(now,snapshot.verticalVelocity.measuredMs);
-  for (std::size_t i=0;i<config_.airbrakes.conditionCount;++i)
-    if (!active_ || !phaseValid || !airbornePhase(snapshot.phase) || !conditionTrue(config_.airbrakes.conditions[i],now,snapshot,altitudeFresh,velocityFresh)) failedMask|=uint8_t(1u<<i);
+  for (std::size_t i=0;i<config_.surfaces.conditionCount;++i)
+    if (!active_ || !phaseValid || !airbornePhase(snapshot.phase) || !conditionTrue(config_.surfaces.conditions[i],now,snapshot,altitudeFresh,velocityFresh)) failedMask|=uint8_t(1u<<i);
   return failedMask;
 }
 Evaluation RuleEngine::evaluate(uint64_t now, const FlightSnapshot &snapshot) {

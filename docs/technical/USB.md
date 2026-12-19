@@ -113,7 +113,7 @@ python tools/device_client.py --port COMx --command "config show"
 | `imu status/begin/verify/capture/cancel` | [Navigation](NAVIGATION.md#calibration-and-mounting) |
 | `config …`, `rule`, `condition`, `output`, `pyro`, `servo` (settings) | [Configuration](CONFIGURATION.md) |
 | `config machine` | [State machines](STATE_MACHINES.md#machine-selection) |
-| `config airbrakes`, `airbrake status` and airbrake editing | [Airbrakes](AIRBRAKES.md#configuration-commands) |
+| `config surfaces`, `surface status` and control surface editing | [Control surfaces](CONTROL_SURFACES.md#configuration-commands) |
 | `replay`, `hil`, `sim` | [Simulation and replay](../testing/SIMULATION.md) |
 | `flights …` | [Recording and download](../testing/RECORDING.md) |
 
@@ -153,7 +153,7 @@ and can be repeated safely.
   arming and run control) count as activity and wake the board first, then run normally. If the
   wake fails, the command is not run and the hardware error is returned.
 - **Passive** commands (`ping`, `info`, `status`, `help`, `capabilities`, `control status`,
-  `bluetooth status`, `airbrake status` and run status/events/timing) never wake the board or
+  `bluetooth status`, `surface status` and run status/events/timing) never wake the board or
   reset the timer, so heartbeats and background polling do not prevent sleep.
 
 `sleep` returns `BUSY` during runs, arming, drafts, servo previews, recording or within five

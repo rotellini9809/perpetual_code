@@ -102,6 +102,19 @@ void run() {
   c.servos[0].finalUs = 2000;
   expect(c, ValidationError::None);
   c.servos[0].finalUs = 999; expect(c, ValidationError::InvalidServoSettings);
+  // Identical 0% and 100% positions are refused with their own error, for any servo.
+  c.servos[0].finalUs = 1000;
+  const auto equal = validate(c, limits);
+  assert(equal.error == ValidationError::ServoPositionsEqual && equal.field == Field::Servo && equal.index == 0);
+  // Control surfaces, like ordinary servo rules, may be saved before their positions are set;
+  // preflight and ARM refuse them until then. A servo cannot be in both.
+  c = plan(); c.surfaces.channelMask = 2; c.surfaces.conditionCount = 1;
+  c.surfaces.conditions[0].kind = ConditionKind::ApogeeDetected;
+  expect(c, ValidationError::None);
+  c.servos[1].calibrated = true; c.servos[1].initialUs = c.servos[1].finalUs = 1500;
+  expect(c, ValidationError::ServoPositionsEqual);
+  c.servos[1] = {}; c.rules[0].assignments[0].kind = OutputKind::Servo; c.rules[0].assignments[0].channel = 2;
+  expect(c, ValidationError::DuplicateOutput);
   auto invalidLimits = limits; invalidLimits.minServoUs = 0;
   assert(validate(plan(), invalidLimits).error == ValidationError::InvalidLimits);
   std::puts("Recovery configuration tests passed.");

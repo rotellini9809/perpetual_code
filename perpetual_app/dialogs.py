@@ -184,7 +184,7 @@ class RuleDialog(QDialog):
 
 
 class ChannelDialog(QDialog):
-    def __init__(self,parent,kind,channel,value,limits,controller=None,*,airbrake=False):
+    def __init__(self,parent,kind,channel,value,limits,controller=None,*,surface=False):
         super().__init__(parent); self.setWindowTitle(f'{kind.upper()} {channel} · '+t('Configuration')); self.setMinimumWidth(560)
         self.kind=kind; layout=QVBoxLayout(self); layout.setSpacing(16); self.pwm_labels={}; self.sliders={}
         self.controller=controller; self.channel=channel; self._pending=None; self._sending=False; self._tested=False
@@ -193,7 +193,7 @@ class ChannelDialog(QDialog):
         self.preview_timer=QTimer(self); self.preview_timer.setInterval(100); self.preview_timer.timeout.connect(self._send_position)
         minimum=limits.get('servo_min_us',1000); maximum=limits.get('servo_max_us',2000)
         layout.addWidget(label(t('SERVO {channel} · PWM POSITIONS',channel=channel),'eyebrow'))
-        for key,title in [('initial_us',t('Closed · 0%') if airbrake else t('Initial position')),('final_us',t('Open · 100%') if airbrake else t('Final position'))]:
+        for key,title in [('initial_us',t('Rest · 0%') if surface else t('Initial position')),('final_us',t('Full travel · 100%') if surface else t('Final position'))]:
             section=QVBoxLayout(); section.setSpacing(7); section.addWidget(label(title,'cardTitle'))
             frame,body=card(); section.addWidget(frame); layout.addLayout(section)
             display=label('','servoPwm'); display.setAlignment(Qt.AlignCenter); self.pwm_labels[key]=display
@@ -214,7 +214,7 @@ class ChannelDialog(QDialog):
             body.addLayout(row(steps[0],steps[1],slider,steps[2],steps[3]))
         layout.addWidget(self.feedback)
         hint=label(t('Live follows the slider of the selected position. Confirm saves this servo to the board; other changes stay in the draft. Closing releases the PWM.'),'hint')
-        hint.setWordWrap(True); layout.addWidget(hint); buttons(self,layout)
+        hint.setWordWrap(True); layout.addWidget(hint); buttons(self,layout,self._confirm)
         if controller:
             controller.servo_previewed.connect(self._position_result); controller.changed.connect(self._availability)
         self._availability()
@@ -244,7 +244,7 @@ class ChannelDialog(QDialog):
         self._sending=False
         if response.get('error'):
             if self._live_key: self.live_buttons[self._live_key].setChecked(False)
-            self._pending=None; self.feedback.setText(response['error']); self.feedback.show()
+            self._pending=None; self._show_feedback(response['error'],error=True)
         else: self.feedback.clear(); self.feedback.hide()
 
     def _availability(self):
@@ -260,7 +260,18 @@ class ChannelDialog(QDialog):
         if self.controller and not enabled:
             self._pending=None
             if not self.controller.state.connected: self._sending=False
-            self.feedback.setText(t('Movement available with the board disarmed and free')); self.feedback.show()
+            self._show_feedback(t('Movement available with the board disarmed and free'))
+
+    def _show_feedback(self, text, *, error=False):
+        name='servoError' if error else 'hint' # Errors in red, information in grey.
+        if self.feedback.objectName()!=name:
+            self.feedback.setObjectName(name); self.feedback.style().unpolish(self.feedback); self.feedback.style().polish(self.feedback)
+        self.feedback.setText(text); self.feedback.show()
+
+    def _confirm(self):
+        if self.sliders['initial_us'].value()==self.sliders['final_us'].value():
+            self._show_feedback(t('The two positions are the same ({pwm} µs): the servo would never move. Set two different positions.',pwm=self.sliders['initial_us'].value()),error=True); return
+        self.accept()
 
     def done(self, result):
         self.preview_timer.stop(); self._pending=None

@@ -82,19 +82,19 @@ bool CommandRouter::bluetoothNameReply(const char *command, const char *argument
   if (!error) data.add(R"(,"name":"%s","ble_name":"%s_BLE","restarting":true)",name,name);
   return protocol::finish(command,data,error,hasId,id,output,capacity);
 }
-bool CommandRouter::airbrakeStatusReply(const char *command, const char *arguments, bool hasId, uint32_t id, char *output, std::size_t capacity) {
+bool CommandRouter::surfaceStatusReply(const char *command, const char *arguments, bool hasId, uint32_t id, char *output, std::size_t capacity) {
   const bool simActive = simulation_ && simulation_->active();
   const bool physicalActive = arming_ && arming_->active();
   protocol::Tokens t(arguments); protocol::Json data;
   auto runtime=physicalActive ? arming_->status() : simActive ? simulation_->status() : hil_.status();
-  const auto *plan=settings_.applied(); const auto &airbrakes=runtime.airbrakes;
+  const auto *plan=settings_.applied(); const auto &surfaces=runtime.surfaces;
   data.add(R"(,"enabled":%s,"active":%s,"physical":%s,"channel_mask":%u,"flags":%u,"failed_conditions":%u,"opening_pct":[)",
-    settings_.airbrakesEnabled() ? "true" : "false",runtime.active ? "true" : "false",
-    runtime.outputMode==storage::OutputMode::Physical ? "true" : "false",plan ? unsigned(plan->airbrakes.channelMask) : 0,
-    runtime.active ? unsigned(airbrakes.flags) : 0,runtime.active ? unsigned(airbrakes.failedConditions) : 0);
+    settings_.surfacesEnabled() ? "true" : "false",runtime.active ? "true" : "false",
+    runtime.outputMode==storage::OutputMode::Physical ? "true" : "false",plan ? unsigned(plan->surfaces.channelMask) : 0,
+    runtime.active ? unsigned(surfaces.flags) : 0,runtime.active ? unsigned(surfaces.failedConditions) : 0);
   for (unsigned i=0;i<4;++i) {
     if (i) data.add(",");
-    if (runtime.active && airbrakes.opening[i]!=65535) data.add("%.2f",double(airbrakes.opening[i])/100); else data.add("null");
+    if (runtime.active && surfaces.opening[i]!=65535) data.add("%.2f",double(surfaces.opening[i])/100); else data.add("null");
   }
   data.add("]");
   return protocol::finish(command,data,t.valid && t.count==1 ? nullptr : "INVALID_ARGUMENT",hasId,id,output,capacity);
@@ -122,8 +122,8 @@ bool CommandRouter::dispatchCommand(const char *command, const char *arguments, 
     return finishEmpty(command,"BUSY",hasId,id,output,capacity);
   if (!strcmp(command,"bluetooth") && protocol::Tokens(arguments).is(0,"name"))
     return bluetoothNameReply(command,arguments,hasId,id,output,capacity);
-  if (!strcmp(command,"airbrake") && protocol::Tokens(arguments).is(0,"status"))
-    return airbrakeStatusReply(command,arguments,hasId,id,output,capacity);
+  if (!strcmp(command,"surface") && protocol::Tokens(arguments).is(0,"status"))
+    return surfaceStatusReply(command,arguments,hasId,id,output,capacity);
   // Freeze the previous simulation's completed storage progress before a new
   // run can reuse the shared recorder counters. The busy guard above owns handoff.
   if (policy.beginRun && simulation_) simulation_->refreshRecording();

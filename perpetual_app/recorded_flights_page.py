@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QStackedWidget,QProgressBar,QSizePolicy,QCheckBox,QTreeWidget,QTreeWidgetItem,QHeaderView,QFileDialog,QMessageBox
 from .configuration import rule_label,decode_condition,condition_text
-from .airbrakes import COLORS,channels,recorded_conditions
+from .surfaces import COLORS,channels,recorded_conditions
 from .flight_data import PHASES,phase_name
 from .flight_plot import FlightPlot
 from .widgets import create_page,button,label,row,table,card,Metric,fill_table
@@ -47,16 +47,16 @@ class RecordedFlightsPage(QWidget):
         frame,body=card(t('Vertical speed and acceleration'))
         self.flight_motion=FlightPlot([(2,t('Speed'),'m/s','#3c70b8',0),(3,t('Acceleration'),'m/s²','#c47539',1)])
         body.addWidget(self.flight_motion); box.addWidget(frame)
-        self.airbrake_card,body=card(t('Commanded airbrake opening'))
-        self.flight_airbrakes=FlightPlot([(i,f'SERVO {i}','%',COLORS[i-1],0) for i in range(1,5)],fixed_range=(0,100))
-        body.addWidget(self.flight_airbrakes)
-        self.airbrake_note=label(t('Commanded openings, not measured.'),'hint'); self.airbrake_note.setWordWrap(True); body.addWidget(self.airbrake_note)
-        self.airbrake_conditions=table([t('RULE CONDITIONS · AND')]); self.airbrake_conditions.setWordWrap(True)
-        self.airbrake_conditions.setTextElideMode(Qt.ElideNone)
-        self.airbrake_conditions.setSelectionMode(self.airbrake_conditions.SelectionMode.NoSelection); self.airbrake_conditions.setFocusPolicy(Qt.NoFocus)
-        self.airbrake_conditions.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.airbrake_conditions.setMaximumHeight(240); body.addWidget(self.airbrake_conditions); box.addWidget(self.airbrake_card)
-        self.airbrake_card.hide()
+        self.surface_card,body=card(t('Commanded control surface opening'))
+        self.flight_surfaces=FlightPlot([(i,f'SERVO {i}','%',COLORS[i-1],0) for i in range(1,5)],fixed_range=(0,100))
+        body.addWidget(self.flight_surfaces)
+        self.surface_note=label(t('Commanded openings, not measured.'),'hint'); self.surface_note.setWordWrap(True); body.addWidget(self.surface_note)
+        self.surface_conditions=table([t('RULE CONDITIONS · AND')]); self.surface_conditions.setWordWrap(True)
+        self.surface_conditions.setTextElideMode(Qt.ElideNone)
+        self.surface_conditions.setSelectionMode(self.surface_conditions.SelectionMode.NoSelection); self.surface_conditions.setFocusPolicy(Qt.NoFocus)
+        self.surface_conditions.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.surface_conditions.setMaximumHeight(240); body.addWidget(self.surface_conditions); box.addWidget(self.surface_card)
+        self.surface_card.hide()
         frame,body=card(t('BODY angular rates · °/s'))
         self.flight_rates=FlightPlot([(7,'X','°/s','#3c70b8',0),(8,'Y','°/s','#1d8b7e',0),(9,'Z','°/s','#a36db1',0)])
         body.addWidget(self.flight_rates); box.addWidget(frame)
@@ -116,7 +116,7 @@ class RecordedFlightsPage(QWidget):
             if state.flights: self.flights_table.selectRow(next((i for i,entry in enumerate(state.flights) if entry['sequence']==sequence),0))
         flight=state.flight
         if not flight:
-            self.airbrake_card.hide(); return
+            self.surface_card.hide(); return
         if self._flight_path==flight['path'] and getattr(self,'_rendered_flight',None) is flight: return
         self._rendered_flight=flight
         self._flight_path=flight['path']; self.flight_duration.set(f'{flight["duration"]:.2f} s'); self.flight_peak.set(f'{flight["max_altitude"]:.1f} m'); self.flight_count.set(str(flight['samples']))
@@ -126,19 +126,19 @@ class RecordedFlightsPage(QWidget):
             self.flight_battery.curves=[(11,t('Battery voltage'),'V','#8b67bc',0)]
         for plot in self.flight_plots:
             plot.set_data(flight['rows'],markers,flight['phases'])
-        airbrakes=flight.get('airbrakes',{}); mask=airbrakes.get('channel_mask',0)
-        enabled=(meta.get('calibration') or {}).get('airbrakes_enabled') is True
-        self.airbrake_card.setVisible(enabled)
-        self.flight_airbrakes.curves=[(i,f'SERVO {i}','%',COLORS[i-1],0) for i in channels(mask)]
+        surfaces=flight.get('surfaces',{}); mask=surfaces.get('channel_mask',0)
+        enabled=(meta.get('calibration') or {}).get('surfaces_enabled') is True
+        self.surface_card.setVisible(enabled)
+        self.flight_surfaces.curves=[(i,f'SERVO {i}','%',COLORS[i-1],0) for i in channels(mask)]
         if enabled:
-            self.flight_airbrakes.setVisible(bool(mask))
-            self.flight_airbrakes.set_data(airbrakes.get('rows',[]),markers,airbrakes.get('phases',[]))
+            self.flight_surfaces.setVisible(bool(mask))
+            self.flight_surfaces.set_data(surfaces.get('rows',[]),markers,surfaces.get('phases',[]))
             config=meta.get('configuration',{}); bistage=(meta.get('calibration') or {}).get('bistage',False)
             conditions=recorded_conditions(config,bistage); rules=config.get('rules',[])
-            fill_table(self.airbrake_conditions,[(condition_text(condition,rules),) for condition in conditions])
-            height=self.airbrake_conditions.horizontalHeader().sizeHint().height()+sum(self.airbrake_conditions.rowHeight(i) for i in range(len(conditions)))+2*self.airbrake_conditions.frameWidth()
-            self.airbrake_conditions.setFixedHeight(min(240,max(90,height)))
-            self.airbrake_note.setText(t('Commanded openings, not measured.') if mask else t('No servo dedicated to the airbrakes in this flight.'))
+            fill_table(self.surface_conditions,[(condition_text(condition,rules),) for condition in conditions])
+            height=self.surface_conditions.horizontalHeader().sizeHint().height()+sum(self.surface_conditions.rowHeight(i) for i in range(len(conditions)))+2*self.surface_conditions.frameWidth()
+            self.surface_conditions.setFixedHeight(min(240,max(90,height)))
+            self.surface_note.setText(t('Commanded openings, not measured.') if mask else t('No servo dedicated to the control surfaces in this flight.'))
         self.flight_file.setText(flight['path'])
         self.flight_details.clear()
         summary=meta.get('recording_summary',{})
@@ -172,11 +172,11 @@ class RecordedFlightsPage(QWidget):
             QTreeWidgetItem(self.flight_details,[t('Minimum speed in COAST 1'),str(calibration.get('minimum_coast_velocity'))+' m/s'])
         abort=meta.get('abort')
         if abort: QTreeWidgetItem(self.flight_details,['ABORT',t('{reason} at {time} s',reason={'Velocity':t('Insufficient speed'),'Tilt':t('Tilt beyond the limit')}.get(abort.get('reason'),t('Not available')),time=f'{abort["t_us"]/1e6:.3f}')])
-        air_config=meta.get('configuration',{}).get('airbrakes',{})
+        air_config=meta.get('configuration',{}).get('surfaces',{})
         if air_config.get('channel_mask'):
-            group=QTreeWidgetItem(self.flight_details,[t('Airbrakes'),t('Enabled') if calibration.get('airbrakes_enabled') else t('Disabled')])
+            group=QTreeWidgetItem(self.flight_details,[t('Control surfaces'),t('Enabled') if calibration.get('surfaces_enabled') else t('Disabled')])
             QTreeWidgetItem(group,[t('Channels'),', '.join(f'SERVO {i}' for i in channels(air_config['channel_mask']))])
-            QTreeWidgetItem(group,[t('Control law version'),str(calibration.get('airbrake_law_version',t('Not available')))])
+            QTreeWidgetItem(group,[t('Control law version'),str(calibration.get('surface_law_version',t('Not available')))])
             for condition in recorded_conditions(meta.get('configuration',{})): QTreeWidgetItem(group,[t('Condition · AND'),condition_text(condition,meta.get('configuration',{}).get('rules',[]))])
         rules=meta.get('configuration',{}).get('rules',[])
         starts=meta.get('output_starts')
@@ -199,7 +199,7 @@ class RecordedFlightsPage(QWidget):
                 item.setToolTip(1,t('Delay added to the rule delay, from the configuration saved with the flight.'))
 
     def _flight_overlays(self):
-        for plot in (*self.flight_plots,self.flight_airbrakes):
+        for plot in (*self.flight_plots,self.flight_surfaces):
             plot.set_overlays(self.flight_actuators.isChecked(),self.flight_states.isChecked())
 
     def download_selected(self):

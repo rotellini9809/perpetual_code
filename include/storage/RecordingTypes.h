@@ -1,6 +1,6 @@
 #pragma once
 #include "configuration/RecoveryConfiguration.h"
-#include "control/AirbrakeStatus.h"
+#include "control/SurfaceStatus.h"
 #include "hardware/SensorSource.h"
 #include "shared/FlightTypes.h"
 #include <array>
@@ -25,7 +25,7 @@ struct FlightSample {
   bool imuValid = true;
   bool baroFresh = false;     // A barometer reading new since the previous sample.
   uint16_t baroAgeUs = 0;     // Sample time minus barometer time, when fresh.
-  control::AirbrakeStatus airbrakes;
+  control::SurfaceStatus surfaces;
   std::array<float, 14> values; // See Field for explicit units and ordering.
   recovery::FlightPhase phase = recovery::FlightPhase::Pad;
   recovery::AbortReason abortReason = recovery::AbortReason::None;
@@ -41,8 +41,8 @@ enum class OutputMode : uint8_t { Physical = 0, Virtual = 1 };
 // Immutable per-flight snapshot, captured before recording begins.
 struct FlightCalibration {
   recovery::StateMachineSettings machine;
-  uint32_t airbrakeLawVersion=0;
-  bool airbrakesEnabled=false;
+  uint32_t surfaceLawVersion=0;
+  bool surfacesEnabled=false;
   bool available = false, sensorAxes = false, gyroCalibrated = false;
   uint8_t upAxis = 0;
   float referenceAltitude = 0, gyroBias[3] = {}, accelBias[3] = {};

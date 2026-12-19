@@ -42,10 +42,10 @@ inline bool decodeBody(const uint8_t *body, DecodedBlock &out) {
   for (unsigned i = 56; i < PayloadOffset; ++i) if (body[i] != 0xFF) return false;
   for (unsigned i = PayloadOffset + b.used; i < CrcOffset; ++i) if (body[i] != 0xFF) return false;
   b.start.phase = body[40]; b.start.abortReason = body[41]; b.start.batteryMv = uint16_t(u(42, 2));
-  b.start.airbrakes.flags = uint16_t(u(44, 2)); b.start.airbrakes.failedConditions = body[46];
-  b.start.airbrakes.channelMask = body[47];
-  for (unsigned i = 0; i < 4; ++i) b.start.airbrakes.opening[i] = uint16_t(u(48 + 2 * i, 2));
-  if (b.start.phase > 7 || b.start.abortReason > 2 || b.start.airbrakes.channelMask > 15) return false;
+  b.start.surfaces.flags = uint16_t(u(44, 2)); b.start.surfaces.failedConditions = body[46];
+  b.start.surfaces.channelMask = body[47];
+  for (unsigned i = 0; i < 4; ++i) b.start.surfaces.opening[i] = uint16_t(u(48 + 2 * i, 2));
+  if (b.start.phase > 7 || b.start.abortReason > 2 || b.start.surfaces.channelMask > 15) return false;
 
   LogState state = b.start;
   DecodedFrame pending; bool haveTime = false; uint64_t timeDelta = 0;
@@ -63,13 +63,13 @@ inline bool decodeBody(const uint8_t *body, DecodedBlock &out) {
       case Battery:
         if (flags || !need(2)) return false;
         state.batteryMv = uint16_t(get64(p, 2)); p += 2; break;
-      case Airbrake: {
+      case Surface: {
         if (flags || !need(4)) return false;
-        control::AirbrakeStatus a; a.flags = uint16_t(get64(p, 2)); a.failedConditions = p[2]; a.channelMask = p[3]; p += 4;
+        control::SurfaceStatus a; a.flags = uint16_t(get64(p, 2)); a.failedConditions = p[2]; a.channelMask = p[3]; p += 4;
         if (a.channelMask > 15 || (a.flags & ~511u)) return false;
         for (unsigned i = 0; i < 4; ++i)
           if (a.channelMask & (1u << i)) { if (!need(2)) return false; a.opening[i] = uint16_t(get64(p, 2)); p += 2; }
-        state.airbrakes = a; break;
+        state.surfaces = a; break;
       }
       case Gap:
         if ((flags & ~GapDeliberate) || !need(2)) return false;

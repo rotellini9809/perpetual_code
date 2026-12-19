@@ -26,9 +26,9 @@ public:
   void releasePreview(uint8_t channel = 0);
   void releasePrepared();
   void reconcile(const recovery::Configuration *config);
-  const char *begin(const recovery::Configuration &config, uint64_t owner, bool requirePrepared = false, bool enableAirbrakes = true);
+  const char *begin(const recovery::Configuration &config, uint64_t owner, bool requirePrepared = false, bool enableSurfaces = true);
   bool submit(const recovery::VirtualStart &start);
-  bool airbrakes(uint64_t owner, const std::array<float,4> &opening);
+  bool surfaces(uint64_t owner, const std::array<float,4> &opening);
   void inhibit(uint64_t owner);
   void poll(bool allowNewStarts = true); // Called every cooperative loop, also when no sensor frame is due.
   std::size_t drain(recovery::VirtualStart *starts, std::size_t capacity);
@@ -42,7 +42,7 @@ private:
   uint64_t owner_ = 0;
   uint32_t runStartUs_ = 0; // Time origin of the reported start times.
   uint32_t pyroEnabledAtUs_ = 0; // PYRO_ENABLE raised; channels fire after PyroEnableSettleMs.
-  uint8_t airbrakeMask_ = 0;
+  uint8_t surfaceMask_ = 0;
   uint8_t servoMask_ = 0, allowedPyros_ = 0, requestedPyros_ = 0, requestedServos_ = 0;
   uint8_t pendingPyros_ = 0; // Requested, waiting for PYRO_ENABLE to settle.
   uint8_t firingPyros_ = 0; // Driven high now; each pulse lasts PyroPulseMs from pulseStartUs_.

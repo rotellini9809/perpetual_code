@@ -223,7 +223,7 @@ __attribute__((noinline)) bool CommandService::localReply(const char *command, c
     else if (std::strcmp(command, "help") == 0) std::snprintf(payload, sizeof(payload),
         "\"commands\":[\"ping\",\"info\",\"status\",\"sensors\",\"diag\",\"help\",\"sleep\",\"wake\",\"bluetooth status\",\"control status\"],\"max_line_bytes\":128,\"id_bits\":32");
     else if (std::strcmp(command, "info") == 0) std::snprintf(payload, sizeof(payload),
-        "\"device\":\"Perpetual\",\"mcu\":\"RP2350\",\"protocol_version\":1");
+        "\"device\":\"Perpetual\",\"mcu\":\"RP2350\",\"protocol_version\":2");
     else if (std::strcmp(command, "sensors") == 0) std::snprintf(payload, sizeof(payload),
         "\"imu_ready\":%s,\"imu_id\":%u,\"imu_error\":%ld,\"baro_ready\":%s,\"baro_id\":%u,\"baro_error\":%ld,\"baro_sample_valid\":%s,\"pressure_pa\":%s,\"temperature_c\":%s,\"sample_age_ms\":%lu,\"imu_sample_valid\":%s,\"imu_sample_age_ms\":%lu,\"accel_mps2\":%s,\"gyro_radps\":%s,\"uptime_ms\":%lu,\"idle_poll\":[%lu,%lu,%lu],\"idle_samples\":[%lu,%lu],\"idle_gap\":[%lu,%lu],\"idle_imu\":[%lu,%lu,%lu,%lu,%lu]",
         status.imuReady ? "true" : "false", unsigned(status.imuId), static_cast<long>(status.imuError),

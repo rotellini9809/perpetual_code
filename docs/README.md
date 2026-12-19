@@ -29,7 +29,7 @@ code remains the final reference when checking whether an implementation matches
 | [State machines](technical/STATE_MACHINES.md) | Normal and bistage flight machines, ABORT, machine selection and the arming machine | Estimator tuning, command replies or GUI instructions |
 | [Navigation](technical/NAVIGATION.md) | Frames and units, input freshness, estimator parameters, IMU calibration (`imu` commands), gyro collection at arming and mounting | Flight transition table |
 | [Configuration](technical/CONFIGURATION.md) | Rule model and timing, drafts, editing commands, device settings and factory reset | Storage byte offsets and desktop layout |
-| [Airbrakes](technical/AIRBRAKES.md) | Control law interface, the continuous gate, closure policy, airbrake commands and logged fields | Storage offsets or a particular control law |
+| [Control surfaces](technical/CONTROL_SURFACES.md) | Control law interface, the continuous gate, closure policy, control surface commands and logged fields | Storage offsets or a particular control law |
 | [Storage behavior](technical/STORAGE.md) | Allocation, queue handoff, close, recovery, corruption and deletion/format contracts | Binary offsets or CLI tutorials |
 | [Storage formats](technical/STORAGE_FORMAT.md) | Memory map, versioned fields, CRC/commit and frozen flight calibration metadata | Runtime scheduling or user workflows |
 | [USB/Bluetooth](technical/USB.md) | Transports, framing and retries, ownership, PC client, command index, board state, power, arming/output commands and the Bluetooth module | Rule-edit grammar or recording commands |
@@ -52,5 +52,5 @@ Do not rewrite a dated result to look as if it tested a later firmware revision.
 
 The main paths are implemented and documented above: configuration, transport, navigation,
 arming, outputs, recording/recovery, desktop and testing. What is still open, from bistage
-qualification to the airbrake law, the watchdog and flight acceptance, is listed in one place:
+qualification to the control surface law, the watchdog and flight acceptance, is listed in one place:
 [Validation → Remaining work and limits](testing/VALIDATION.md#remaining-work-and-limits).

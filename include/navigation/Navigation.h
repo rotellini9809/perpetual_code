@@ -33,6 +33,8 @@ struct NavigationOutput {
   // Bench test only: attitude integrated from the gyroscope alone since startGyroOnly().
   bool gyroOnly = false; float gyroOnlyTiltRadians = 0; std::array<float, 3> gyroOnlyUpBody{};
   std::array<float, 3> eulerRadians{};
+  std::array<float, 4> quaternion{{1, 0, 0, 0}}; // Attitude w,x,y,z: rotates BODY -> NAV Z-up.
+  std::array<float, 3> bodyRates{}; // Calibrated BODY angular velocity of this frame, rad/s.
   recovery::FlightSnapshot ruleSnapshot() const;
 };
 class Navigation {

@@ -75,9 +75,9 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
   const bool assignment = strcmp(command, "output") == 0;
   const bool pyro = strcmp(command, "pyro") == 0;
   const bool servo = strcmp(command, "servo") == 0;
-  const bool airbrake = strcmp(command, "airbrake") == 0;
+  const bool surface = strcmp(command, "surface") == 0;
   const bool capabilities = strcmp(command, "capabilities") == 0;
-  if (!config && !rule && !condition && !assignment && !pyro && !servo && !airbrake && !capabilities) return false;
+  if (!config && !rule && !condition && !assignment && !pyro && !servo && !surface && !capabilities) return false;
   Tokens t(arguments); Json data;
   const char *error = nullptr;
   auto finish = [&]() {
@@ -91,16 +91,16 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
              limits.minServoUs, limits.maxServoUs, static_cast<unsigned long>(limits.maxPyroPulseMs),
              static_cast<unsigned long>(limits.maxTimingMs),physicalActions_ ? "true" : "false");
     data.add(",\"physical_simulation\":%s",physicalSimulation_ ? "true" : "false");
-    data.add(R"(,"output_delays":true,"airbrakes":true)");
+    data.add(R"(,"output_delays":true,"surfaces":true)");
     data.add(",\"pyro_pulse_ms\":%lu,\"pyro_enable_settle_ms\":%lu,\"rule_timing\":\"delay\"",
         (unsigned long)recovery::PyroPulseMs, (unsigned long)recovery::PyroEnableSettleMs);
     return finish();
   }
-  if (config && t.is(0,"airbrakes")) {
-    if (t.count==2 && (t.is(1,"on") || t.is(1,"off"))) error=service_.setAirbrakes(t.is(1,"on"));
+  if (config && t.is(0,"surfaces")) {
+    if (t.count==2 && (t.is(1,"on") || t.is(1,"off"))) error=service_.setSurfaces(t.is(1,"on"));
     else if (t.count!=1) error="INVALID_ARGUMENT";
     if (!error && t.count>1) data.add(R"(,"persisted":true,"verified":true)");
-    data.add(R"(,"enabled":%s,"ready":%s)",service_.airbrakesEnabled() ? "true" : "false",service_.airbrakesReady() ? "true" : "false");
+    data.add(R"(,"enabled":%s,"ready":%s)",service_.surfacesEnabled() ? "true" : "false",service_.surfacesReady() ? "true" : "false");
     return finish();
   }
   if (config && t.is(0,"machine")) {
@@ -151,12 +151,12 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
       }
       return finish();
     }
-    if (airbrake) {
-      const auto &airbrakeRule=plan.airbrakes;
-      if (t.count==1) { data.add(R"(,"channel_mask":%u,"conditions":%u,"logic":"and")",unsigned(airbrakeRule.channelMask),unsigned(airbrakeRule.conditionCount)); return finish(); }
+    if (surface) {
+      const auto &surfaceRule=plan.surfaces;
+      if (t.count==1) { data.add(R"(,"channel_mask":%u,"conditions":%u,"logic":"and")",unsigned(surfaceRule.channelMask),unsigned(surfaceRule.conditionCount)); return finish(); }
       uint32_t index;
-      if (t.count==2 && unsignedNumber(t[1],index) && index<airbrakeRule.conditionCount) {
-        data.add(R"(,"index":%lu)",(unsigned long)index); appendCondition(data,airbrakeRule.conditions[index]); return finish();
+      if (t.count==2 && unsignedNumber(t[1],index) && index<surfaceRule.conditionCount) {
+        data.add(R"(,"index":%lu)",(unsigned long)index); appendCondition(data,surfaceRule.conditions[index]); return finish();
       }
     }
     if (rule && t.is(0, "list") && t.count == 1) {
@@ -224,12 +224,12 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
   uint32_t target, firstNumber, secondNumber;
   error = "INVALID_ARGUMENT";
   bool servoChanged = false;
-  if (airbrake) {
+  if (surface) {
     recovery::Condition value;
-    if (t.is(0,"channels") && t.count==2 && unsignedNumber(t[1],firstNumber)) error=service_.setAirbrakeChannels(firstNumber);
-    else if (t.is(0,"add") && t.count>=2 && parseCondition(t,1,value)) error=service_.addAirbrakeCondition(value);
-    else if (t.is(0,"replace") && t.count>=3 && unsignedNumber(t[1],firstNumber) && parseCondition(t,2,value)) error=service_.replaceAirbrakeCondition(firstNumber,value);
-    else if (t.is(0,"remove") && t.count==2 && unsignedNumber(t[1],firstNumber)) error=service_.removeAirbrakeCondition(firstNumber);
+    if (t.is(0,"channels") && t.count==2 && unsignedNumber(t[1],firstNumber)) error=service_.setSurfaceChannels(firstNumber);
+    else if (t.is(0,"add") && t.count>=2 && parseCondition(t,1,value)) error=service_.addSurfaceCondition(value);
+    else if (t.is(0,"replace") && t.count>=3 && unsignedNumber(t[1],firstNumber) && parseCondition(t,2,value)) error=service_.replaceSurfaceCondition(firstNumber,value);
+    else if (t.is(0,"remove") && t.count==2 && unsignedNumber(t[1],firstNumber)) error=service_.removeSurfaceCondition(firstNumber);
   } else if ((pyro || servo) && t.is(0, "set") && unsignedNumber(t[1], target)) {
     if (pyro && t.count == 3 && unsignedNumber(t[2], firstNumber)) error = service_.setPyro(target, firstNumber);
     if (servo && t.count == 4 && unsignedNumber(t[2], firstNumber) && unsignedNumber(t[3], secondNumber)) {

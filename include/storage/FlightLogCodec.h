@@ -15,7 +15,7 @@ constexpr unsigned MaxGroupBytes = 63, MinFrameBytes = 15;
 constexpr uint16_t MaxFrames = PayloadBytes / MinFrameBytes; // 114
 static_assert(BlockBytes == BodyBytes + 256, "Seven body pages and one commit page");
 
-enum Type : uint8_t { Frame = 1, Baro = 2, Status = 3, Battery = 4, Airbrake = 5, Gap = 6, Time = 7 };
+enum Type : uint8_t { Frame = 1, Baro = 2, Status = 3, Battery = 4, Surface = 5, Gap = 6, Time = 7 };
 enum FrameFlag : uint8_t { FrameEstimates = 1, FrameHistory = 2, FrameImuInvalid = 4 };
 enum GapFlag : uint8_t { GapDeliberate = 1 };
 constexpr uint8_t EndTag = 0xFF, TimeTag = uint8_t(Time << 5);
@@ -30,9 +30,9 @@ constexpr double GyroRadpsPerCode = 70.0 / 1000.0 * 3.14159265358979323846 / 180
 struct LogState {
   uint8_t phase = 0, abortReason = 0;
   uint16_t batteryMv = UINT16_MAX;
-  control::AirbrakeStatus airbrakes;
+  control::SurfaceStatus surfaces;
 };
-inline bool sameAirbrakes(const control::AirbrakeStatus &a, const control::AirbrakeStatus &b) {
+inline bool sameSurfaces(const control::SurfaceStatus &a, const control::SurfaceStatus &b) {
   return a.flags == b.flags && a.failedConditions == b.failedConditions && a.channelMask == b.channelMask && a.opening == b.opening;
 }
 

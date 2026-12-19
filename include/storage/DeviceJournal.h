@@ -14,7 +14,7 @@ enum class JournalError : uint8_t { None, Io, Corrupt, Full, InvalidArgument };
 class DeviceJournal {
 public:
   // Each setting is its own type, so damage to one never touches another.
-  enum Type : uint8_t { ImuCalibration = 1, Orientation = 2, Rules = 3, IdentityRevoked = 4, StateMachine = 5, Airbrakes = 6 };
+  enum Type : uint8_t { ImuCalibration = 1, Orientation = 2, Rules = 3, IdentityRevoked = 4, StateMachine = 5, Surfaces = 6 };
   static constexpr unsigned TypeCount = 6, BankPages = FlashLayout::JournalBankBytes / FlashLayout::PageBytes;
   static constexpr std::size_t MaxPayload = 4096;
   struct Found {

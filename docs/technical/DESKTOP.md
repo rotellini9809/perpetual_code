@@ -58,7 +58,7 @@ nothing else. That ZIP is the only file to share. Dependencies are pinned in
 | `connection.py`, `ports.py` | Port discovery and ranking, connect/close lifecycle |
 | `dashboard_page.py`, `arm_button.py` | Dashboard and the hold-to-ARM button |
 | `configuration_page.py`, `dialogs.py`, `configuration.py` | Rule and channel editing, editors, pure configuration model |
-| `airbrakes.py`, `airbrake_dialog.py` | Airbrake presentation and editor |
+| `surfaces.py`, `surface_dialog.py` | Control surface presentation and editor |
 | `imu_calibration_page.py` | Six-face IMU calibration and verification |
 | `settings_page.py`, `orientation.py` | Device settings, board orientation preview and Euler display convention |
 | `sensor_details.py` | Live sensor window with a 60-second history |
@@ -90,8 +90,8 @@ Background polling runs only while no job is active, one request at a time:
 | `imu status` | Configuration open or a calibration running | 0.75 s |
 | `sensors` | Live sensor window open | 0.25 s USB, 1 s Bluetooth |
 
-`airbrake status` is not polled: the airbrakes do not move on the pad, so the Dashboard shows only
-configuration hints, and the recorded flight shows what they did. It is still read after airbrake
+`surface status` is not polled: the control surfaces do not move on the pad, so the Dashboard shows only
+configuration hints, and the recorded flight shows what they did. It is still read after control surface
 setting changes. Every board reply is prepared on the flight loop's core, so polling stays sparse
 while armed (see [Validation](../testing/VALIDATION.md)).
 
@@ -142,7 +142,7 @@ a CSV and a JSON file and replace existing files only when the transfer complete
 row per IMU sample with `t_us` time, `imu_seq`, `pad_history` and `gap_before`, the raw sensor
 codes (`raw_*`, empty for simulated BODY input) and calibrated BODY `accel*`/`gyro*` rebuilt with
 the frozen calibration in the JSON, using the firmware's float32 arithmetic. Pressure and
-temperature are filled only on rows with a new barometer reading; state, battery and airbrake
+temperature are filled only on rows with a new barometer reading; state, battery and control surface
 columns carry their last value forward; missing values are empty cells. `flight_data.py` requires
 `t_us`, `z_est` and `vz_est`, so v3 CSVs (`t_ms`) are not opened. Plots share the time axis,
 show phases as bands and output starts from the recorded metadata as markers, and are decimated to about 1200 points for display without
@@ -150,7 +150,7 @@ changing the files. Gyro rates are converted from rad/s to °/s only for display
 plot uses `orientation.py`: stored Z-up ZYX Euler angles are re-expressed in an X-up reference,
 so the rocket standing nose-up reads zero.
 
-**Settings.** Orientation, state machine and airbrake enable are saved one by one and verified by
+**Settings.** Orientation, state machine and control surface enable are saved one by one and verified by
 the board. Factory reset and Format memory ask for confirmation and are blocked during runs. A
 Bluetooth rename restarts the module; the app reconnects once to the same port and checks the name.
 

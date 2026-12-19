@@ -56,7 +56,7 @@ struct Rule {
   std::size_t assignmentCount = 0;
   std::array<Assignment, MaxAssignments> assignments{};
 };
-struct AirbrakeRule {
+struct SurfaceRule {
   uint8_t channelMask = 0; // Reserved servo channels; zero disables the feature.
   std::size_t conditionCount = 0;
   std::array<Condition, MaxConditions> conditions{}; // Continuous AND, no trigger latch/delay.
@@ -66,7 +66,7 @@ struct Configuration {
   std::array<ServoSettings, ChannelCount> servos{};
   std::size_t ruleCount = 0;
   std::array<Rule, MaxRules> rules{};
-  AirbrakeRule airbrakes;
+  SurfaceRule surfaces;
 };
 
 // Board/application policy supplied explicitly; these are not recommended flight values.
@@ -80,7 +80,8 @@ enum class ValidationError : uint8_t {
   None, InvalidLimits, EmptyPlan, TooManyRules, InvalidRuleId, DuplicateRuleId,
   InvalidName, InvalidConditionCount, InvalidAssignmentCount, InvalidCondition,
   InvalidReference, DependencyCycle, InvalidOutput, DuplicateOutput,
-  InvalidPyroSettings, InvalidServoSettings, InvalidTiming
+  InvalidPyroSettings, InvalidServoSettings, InvalidTiming,
+  ServoPositionsEqual // Calibrated 0% and 100% positions are the same pulse: the servo would never move.
 };
 enum class Field : uint8_t { Plan, Rule, Condition, Assignment, Pyro, Servo };
 struct ValidationResult {

@@ -44,7 +44,7 @@ void OutputExecutor::releasePreview(uint8_t channel) {
 }
 void OutputExecutor::reconcile(const recovery::Configuration *config) {
   if (owner_) return;
-  uint8_t assigned=config ? config->airbrakes.channelMask : 0;
+  uint8_t assigned=config ? config->surfaces.channelMask : 0;
   if (config)
     for (std::size_t i=0;i<config->ruleCount;++i)
       for (std::size_t j=0;j<config->rules[i].assignmentCount;++j) {
@@ -76,26 +76,26 @@ const char *OutputExecutor::prepare(const recovery::Configuration &config, uint8
   }
   return nullptr;
 }
-const char *OutputExecutor::begin(const recovery::Configuration &config, uint64_t owner, bool requirePrepared, bool enableAirbrakes) {
+const char *OutputExecutor::begin(const recovery::Configuration &config, uint64_t owner, bool requirePrepared, bool enableSurfaces) {
   if (owner_ || previewMask_) return "BUSY";
   if (!clock_) return "TIMING_UNAVAILABLE";
   if (!owner) return "INVALID_ARGUMENT";
-  if (config.airbrakes.channelMask>15) return "INVALID_ARGUMENT";
-  const uint8_t airbrakeMask=enableAirbrakes ? config.airbrakes.channelMask : 0;
-  uint8_t servos=airbrakeMask, pyros=0;
+  if (config.surfaces.channelMask>15) return "INVALID_ARGUMENT";
+  const uint8_t surfaceMask=enableSurfaces ? config.surfaces.channelMask : 0;
+  uint8_t servos=surfaceMask, pyros=0;
   for (std::size_t i=0;i<config.ruleCount;++i)
     for (std::size_t j=0;j<config.rules[i].assignmentCount;++j) {
       const auto &assignment=config.rules[i].assignments[j];
       if (assignment.channel<1 || assignment.channel>recovery::ChannelCount ||
           (assignment.kind!=recovery::OutputKind::Pyro && assignment.kind!=recovery::OutputKind::Servo)) return "INVALID_ARGUMENT";
-      if (assignment.kind==recovery::OutputKind::Servo && (config.airbrakes.channelMask & (1u<<(assignment.channel-1)))) return "INVALID_ARGUMENT";
+      if (assignment.kind==recovery::OutputKind::Servo && (config.surfaces.channelMask & (1u<<(assignment.channel-1)))) return "INVALID_ARGUMENT";
       (assignment.kind==recovery::OutputKind::Pyro ? pyros : servos) |= uint8_t(1u<<(assignment.channel-1));
     }
   for (unsigned i=0;i<recovery::ChannelCount;++i)
     if ((servos & (1u<<i)) && !config.servos[i].calibrated) return "SERVOS_NOT_CONFIGURED";
   if (requirePrepared && (servos & ~preparedServos(config))) return "SERVOS_NOT_PREPARED";
   if (!requirePrepared) if (const auto error=prepare(config,servos)) return error;
-  owner_=owner; airbrakeMask_=airbrakeMask; allowedPyros_=pyros; servoMask_=servos;
+  owner_=owner; surfaceMask_=surfaceMask; allowedPyros_=pyros; servoMask_=servos;
   preparedMask_ &= uint8_t(~servos); // Transfer held PWM to the run without detach/reposition.
   requestedPyros_=requestedServos_=pendingPyros_=firingPyros_=0; pyroEnabled_=false; reportedStartCount_=0;
   hardware_.pyros(false,0);
@@ -113,18 +113,18 @@ bool OutputExecutor::submit(const recovery::VirtualStart &start) {
   if (!owner_ || start.channel<1 || start.channel>recovery::ChannelCount) return false;
   const auto i=start.channel-1; const uint8_t bit=uint8_t(1u<<i);
   if (start.kind==recovery::OutputKind::Servo) {
-    if (!(servoMask_ & bit) || (airbrakeMask_ & bit) || (requestedServos_ & bit) || !hardware_.servo(start.channel,runFinalUs_[i])) return false;
+    if (!(servoMask_ & bit) || (surfaceMask_ & bit) || (requestedServos_ & bit) || !hardware_.servo(start.channel,runFinalUs_[i])) return false;
     requestedServos_ |= bit; report(start,clock_()); return true;
   }
   if (start.kind!=recovery::OutputKind::Pyro || !(allowedPyros_ & bit) || (requestedPyros_ & bit)) return false;
   requestedPyros_ |= bit; pendingPyros_ |= bit; pyroStarts_[i]=start;
   return true;
 }
-bool OutputExecutor::airbrakes(uint64_t owner,const std::array<float,4> &opening) {
+bool OutputExecutor::surfaces(uint64_t owner,const std::array<float,4> &opening) {
   if (!owner_ || owner!=owner_) return false;
-  for (unsigned i=0;i<4;++i) if ((airbrakeMask_&(1u<<i)) && (!std::isfinite(opening[i]) || opening[i]<0 || opening[i]>1)) return false;
+  for (unsigned i=0;i<4;++i) if ((surfaceMask_&(1u<<i)) && (!std::isfinite(opening[i]) || opening[i]<0 || opening[i]>1)) return false;
   bool allWritten=true;
-  for (uint8_t i=0;i<4;++i) if (airbrakeMask_&(1u<<i)) {
+  for (uint8_t i=0;i<4;++i) if (surfaceMask_&(1u<<i)) {
     const auto pulse=uint16_t(std::lround(runInitialUs_[i]+opening[i]*(int(runFinalUs_[i])-int(runInitialUs_[i]))));
     // Always attempt all channels, including after an individual write failure.
     if (!hardware_.servo(i+1,pulse)) allWritten=false;
@@ -164,13 +164,13 @@ unsigned OutputExecutor::stop(uint64_t owner) {
   for (unsigned i=0;i<recovery::ChannelCount;++i) if (pendingPyros_ & (1u<<i)) ++pending;
   hardware_.pyros(false,0);
   for (uint8_t i=0;i<recovery::ChannelCount;++i) if (servoMask_ & (1u<<i)) {
-    if (airbrakeMask_ & (1u<<i)) {
+    if (surfaceMask_ & (1u<<i)) {
       if (hardware_.servo(i+1,runInitialUs_[i])) {
         preparedMask_ |= uint8_t(1u<<i); preparedInitial_[i]=runInitialUs_[i]; preparedFinal_[i]=runFinalUs_[i];
       } else hardware_.releaseServo(i+1);
     } else hardware_.releaseServo(i+1);
   }
-  owner_=0; airbrakeMask_=0; servoMask_=pendingPyros_=firingPyros_=0; pyroEnabled_=false;
+  owner_=0; surfaceMask_=0; servoMask_=pendingPyros_=firingPyros_=0; pyroEnabled_=false;
   return pending;
 }
 }

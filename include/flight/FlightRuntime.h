@@ -1,6 +1,6 @@
 #pragma once
 #include "flight/RunController.h"
-#include "control/AirbrakeController.h"
+#include "control/SurfaceController.h"
 #include "storage/RecordingSink.h"
 #include "navigation/SensorPipeline.h"
 #include "shared/Timing.h"
@@ -14,7 +14,7 @@ struct FrameResult {
   RunEvaluation events;
 };
 struct RuntimeStatus {
-  control::AirbrakeStatus airbrakes;
+  control::SurfaceStatus surfaces;
   bool active = false, timingValid = false;
   storage::OutputMode outputMode = storage::OutputMode::Virtual;
   bool outputsActive = false;
@@ -46,7 +46,7 @@ struct PollResult {
 class FlightRuntime {
 public:
   using Clock = timing::Clock;
-  static constexpr uint32_t AirbrakeStaleUs = 100000; // No airbrake update for this long closes them.
+  static constexpr uint32_t SurfaceStaleUs = 100000; // No control surface update for this long closes them.
   static constexpr uint32_t LandedCloseUs = 15000000; // Physical outputs: this long after LANDED, starts close and the run ends once pulses finish.
   FlightRuntime(ConfigurationService &config, RunController &run, Clock clock = nullptr,
                 storage::RecordingSink *recorder = nullptr, OutputExecutor *outputs = nullptr)
@@ -74,9 +74,9 @@ private:
   const char *process(const sensors::Reading &input, FrameResult &result);
   void save(const sensors::Reading &input, const FrameResult &result);
   void recordingFault(storage::RecorderError error);
-  bool applyAirbrakes();
-  control::AirbrakeController airbrakes_;
-  uint32_t lastAirbrakeUpdateUs_=0; // Clock of the last airbrake command, for AirbrakeStaleUs.
+  bool applySurfaces();
+  control::SurfaceController surfaces_;
+  uint32_t lastSurfaceUpdateUs_=0; // Clock of the last control surface command, for SurfaceStaleUs.
   ConfigurationService &config_;
   RunController &run_;
   Clock clock_;

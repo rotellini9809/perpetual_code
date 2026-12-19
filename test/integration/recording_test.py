@@ -92,10 +92,10 @@ def check_recording_usb():
                 for rule,kind,channel,delay in waits:
                     client.request(f'output unassign {rule} {kind} {channel}')
                     client.request(f'output assign {rule} {kind} {channel} {delay}')
-                for command in ('servo set 3 1100 1900','airbrake channels 4','airbrake add phase 68','airbrake add altitude > 20'):
+                for command in ('servo set 3 1100 1900','surface channels 4','surface add phase 68','surface add altitude > 20'):
                     client.request(command)
                 client.request('config apply')
-                client.request('config airbrakes on')
+                client.request('config surfaces on')
                 pacer_class = replay.ReplayPacer
                 fake = FakeClock()
                 if queued:
@@ -157,8 +157,8 @@ def check_recording_usb():
                 calibration=metadata['calibration']
                 assert not calibration['gyro_calibrated'] and not calibration['sensor_axes']
                 assert calibration['gyro_bias_radps'] is None and calibration['accel_bias_mps2'] is None and calibration['up_axis'] is None
-                assert calibration['airbrake_law_version']==1
-                air=metadata['configuration']['airbrakes']
+                assert calibration['surface_law_version']==1
+                air=metadata['configuration']['surfaces']
                 assert air['channel_mask']==4 and air['logic']=='and' and len(air['conditions'])==2
                 assert math.isfinite(calibration['reference_altitude_m'])
                 summary = metadata['recording_summary']
@@ -173,14 +173,14 @@ def check_recording_usb():
                 # HIL numbers samples from 1; the stored sequence maps each row to its source sample.
                 assert [int(row['imu_seq']) - 1 for row in stored] == kept
                 assert all(row['pad_history'] == ('1' if i < launch else '0') for i, row in zip(kept, stored))
-                enabled=[bool(int(row['airbrake_flags'])&2) for row in stored]
+                enabled=[bool(int(row['surface_flags'])&2) for row in stored]
                 assert any(enabled) and not enabled[0] and not enabled[-1]
                 assert any(a!=b for a,b in zip(enabled,enabled[1:]))
                 for row,active in zip(stored,enabled):
-                    assert int(row['airbrake_channel_mask'])==4 and float(row['airbrake_3_pct'])==0
-                    assert all(row[f'airbrake_{i}_pct'] == '' for i in (1,2,4))
+                    assert int(row['surface_channel_mask'])==4 and float(row['surface_3_pct'])==0
+                    assert all(row[f'surface_{i}_pct'] == '' for i in (1,2,4))
                     assert active==(row['state']=='2' and float(row['z_est'])>20)
-                    if active: assert int(row['airbrake_failed_conditions'])==0
+                    if active: assert int(row['surface_failed_conditions'])==0
                 assert all(float(row['battery_v'])==8.402 for row in stored)
                 old_rows = prepared[0]
                 # Tolerances are half of each stored LSB (v4 quantization).

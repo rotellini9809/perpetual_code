@@ -28,6 +28,8 @@ NavigationOutput Navigation::output(const SensorFrame &frame) const {
   for (unsigned i=0;i<3;++i) for (unsigned j=0;j<3;++j) out.covariance[i][j]=filter_.covariance(i,j);
   out.altitude = filter_.altitude(); out.verticalVelocity = filter_.velocity();
   out.accelerationBias = filter_.bias(); out.eulerRadians = attitude_.eulerRadians(); out.padBaseline = padBaseline_;
+  out.quaternion = attitude_.quaternion();
+  for (unsigned i = 0; i < 3; ++i) out.bodyRates[i] = frame.gyro[i];
   return out;
 }
 bool Navigation::startGyroOnly() {

@@ -20,8 +20,8 @@ public:
   bool clear(bool disarmed);
   bool loadStateMachine(recovery::StateMachineSettings &settings);
   bool saveStateMachine(const recovery::StateMachineSettings &settings, bool disarmed);
-  bool loadAirbrakes(bool &enabled);
-  bool saveAirbrakes(bool enabled, bool disarmed);
+  bool loadSurfaces(bool &enabled);
+  bool saveSurfaces(bool enabled, bool disarmed);
   bool loadOrientation(uint8_t &axis);
   bool saveOrientation(uint8_t axis, bool disarmed);
   ConfigError error() const { return error_; }

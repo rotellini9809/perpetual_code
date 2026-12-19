@@ -13,7 +13,7 @@ AREAS = {
     'sigint': 'desktop_basics:check_sigint',
     'sensor_history': 'desktop_basics:check_sensor_history',
     'arm_button': 'desktop_arm_button:check_arm_button',
-    'airbrakes': 'desktop_airbrakes:check_airbrakes',
+    'surfaces': 'desktop_surfaces:check_surfaces',
     'setting_drafts': 'desktop_settings:check_setting_drafts',
     'imu': 'desktop_imu:check_imu',
     'connections': 'desktop_connections:check_connections',

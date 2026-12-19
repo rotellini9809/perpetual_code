@@ -19,15 +19,15 @@ bool ConfigurationStore::writeSetting(DeviceJournal::Type type, const uint8_t *p
   if (!journal_.write(type, payload, length)) return fail(ConfigError::Io);
   error_ = ConfigError::None; return true;
 }
-bool ConfigurationStore::loadAirbrakes(bool &enabled) {
+bool ConfigurationStore::loadSurfaces(bool &enabled) {
   bool present = false;
-  if (!readSetting(DeviceJournal::Airbrakes, 1, present)) return false;
+  if (!readSetting(DeviceJournal::Surfaces, 1, present)) return false;
   if (present && scratch_[0] > 1) return fail(ConfigError::Corrupt);
   enabled = present && scratch_[0] == 1; error_ = ConfigError::None; return true;
 }
-bool ConfigurationStore::saveAirbrakes(bool enabled, bool disarmed) {
+bool ConfigurationStore::saveSurfaces(bool enabled, bool disarmed) {
   if (!disarmed) return fail(ConfigError::Armed);
-  const uint8_t value = enabled; return writeSetting(DeviceJournal::Airbrakes, &value, 1);
+  const uint8_t value = enabled; return writeSetting(DeviceJournal::Surfaces, &value, 1);
 }
 bool ConfigurationStore::loadStateMachine(recovery::StateMachineSettings &output) {
   bool present = false;
@@ -103,7 +103,7 @@ const char *ConfigurationStore::errorName(ConfigError e) {
 }
 bool ConfigurationStore::encode(const recovery::Configuration &c, uint8_t *out, std::size_t capacity, std::size_t &length) {
   length = 0;
-  if (!out || c.ruleCount > recovery::MaxRules || c.airbrakes.conditionCount > recovery::MaxConditions) return false;
+  if (!out || c.ruleCount > recovery::MaxRules || c.surfaces.conditionCount > recovery::MaxConditions) return false;
   Writer w(out, capacity);
   w.integer(uint32_t(c.ruleCount), 1);
   for (const auto &p : c.pyros) w.integer(p.pulseMs, 4);
@@ -127,9 +127,9 @@ bool ConfigurationStore::encode(const recovery::Configuration &c, uint8_t *out, 
       w.integer(a.channel, 1); w.integer(a.delayMs, 4);
     }
   }
-  w.integer(c.airbrakes.channelMask,1); w.integer(uint32_t(c.airbrakes.conditionCount),1);
-  for (std::size_t j=0;j<c.airbrakes.conditionCount;++j) {
-    const auto &v=c.airbrakes.conditions[j];
+  w.integer(c.surfaces.channelMask,1); w.integer(uint32_t(c.surfaces.conditionCount),1);
+  for (std::size_t j=0;j<c.surfaces.conditionCount;++j) {
+    const auto &v=c.surfaces.conditions[j];
     w.integer(uint8_t(v.kind),1); w.integer(uint8_t(v.comparison),1); w.integer(v.phases,1);
     w.floating(v.value); w.floating(v.upper); w.integer(v.elapsedMs,4); w.integer(v.reference,4);
   }
@@ -164,10 +164,10 @@ bool ConfigurationStore::decode(const uint8_t *bytes, std::size_t length, recove
       a.channel = uint8_t(r.integer(1)); a.delayMs = r.integer(4);
     }
   }
-  c.airbrakes.channelMask=uint8_t(r.integer(1)); c.airbrakes.conditionCount=r.integer(1);
-  if (c.airbrakes.channelMask>15 || c.airbrakes.conditionCount>recovery::MaxConditions) return false;
-  for (std::size_t j=0;j<c.airbrakes.conditionCount;++j) {
-    auto &v=c.airbrakes.conditions[j]; v.kind=static_cast<recovery::ConditionKind>(r.integer(1));
+  c.surfaces.channelMask=uint8_t(r.integer(1)); c.surfaces.conditionCount=r.integer(1);
+  if (c.surfaces.channelMask>15 || c.surfaces.conditionCount>recovery::MaxConditions) return false;
+  for (std::size_t j=0;j<c.surfaces.conditionCount;++j) {
+    auto &v=c.surfaces.conditions[j]; v.kind=static_cast<recovery::ConditionKind>(r.integer(1));
     v.comparison=static_cast<recovery::Comparison>(r.integer(1)); v.phases=uint8_t(r.integer(1));
     v.value=r.floating(); v.upper=r.floating(); v.elapsedMs=r.integer(4); v.reference=r.integer(4);
   }

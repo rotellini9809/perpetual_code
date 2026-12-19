@@ -15,15 +15,15 @@ COMPARISONS = ['<', '>', '<=', '>=']
 class Plan:
     servos: list = field(default_factory=lambda: [dict(calibrated=False, initial_us=0, final_us=0) for _ in range(4)])
     rules: list = field(default_factory=list)
-    airbrakes: dict = field(default_factory=lambda: dict(channel_mask=0,conditions=[]))
+    surfaces: dict = field(default_factory=lambda: dict(channel_mask=0,conditions=[]))
 
     def clone(self):
         return deepcopy(self)
 
-    def airbrake_channel(self, channel): return bool(self.airbrakes['channel_mask'] & (1<<(channel-1)))
+    def surface_channel(self, channel): return bool(self.surfaces['channel_mask'] & (1<<(channel-1)))
 
     def servo_channels(self):
-        return {i for i in range(1,5) if self.airbrake_channel(i) or self.assigned('servo',i)}
+        return {i for i in range(1,5) if self.surface_channel(i) or self.assigned('servo',i)}
 
     def assigned(self, kind, channel):
         return next((r for r in self.rules for a in r['outputs'] if a['kind']==kind and a['channel']==channel), None)
@@ -120,8 +120,8 @@ def read_plan(client):
     for i in range(4):
         servo = read(f'servo show {i+1}')
         plan.servos[i] = {key:servo[key] for key in ('calibrated','initial_us','final_us')}
-    air = read('airbrake show')
-    plan.airbrakes = dict(channel_mask=air['channel_mask'],conditions=[decode_condition(read(f'airbrake show {i}')) for i in range(air['conditions'])])
+    air = read('surface show')
+    plan.surfaces = dict(channel_mask=air['channel_mask'],conditions=[decode_condition(read(f'surface show {i}')) for i in range(air['conditions'])])
     for rule_id in meta['rule_ids']:
         r = read(f'rule show {rule_id}')
         if 'delay_ms' not in r:
@@ -145,7 +145,7 @@ def removal_order(plan):
 
 
 def plan_commands(base, local):
-    commands = [f'airbrake remove {i}' for i in reversed(range(len(base.airbrakes['conditions'])))]
+    commands = [f'surface remove {i}' for i in reversed(range(len(base.surfaces['conditions'])))]
     commands += [f'rule remove {i}' for i in removal_order(base)]
     if len(local.rules)>8: raise ValueError('At most 8 rules')
     ids = [integer(r['id'],1) for r in local.rules]
@@ -156,7 +156,7 @@ def plan_commands(base, local):
             commands.append(f'servo set {i+1} {integer(servo["initial_us"],1)} {integer(servo["final_us"],1)}')
     for r in local.rules:
         commands.extend([f'rule add {r["id"]} {quoted(r["name"])}', f'rule delay {r["id"]} {integer(r["delay_ms"])}'])
-    assigned = {('servo',i):'Airbrakes' for i in range(1,5) if local.airbrake_channel(i)}
+    assigned = {('servo',i):'Control surfaces' for i in range(1,5) if local.surface_channel(i)}
     for r in local.rules:
         if len(r['conditions'])>8 or len(r['outputs'])>8: raise ValueError('At most 8 conditions and 8 outputs per rule')
         commands += [f'condition add {r["id"]} {encode_condition(c)}' for c in r['conditions']]
@@ -167,10 +167,10 @@ def plan_commands(base, local):
                 raise ValueError(f'{a["kind"].upper()} {a["channel"]} is already assigned to rule «{assigned[key]}». Each channel can belong to only one rule.')
             assigned[key] = r['name']
             commands.append(f'output assign {r["id"]} {a["kind"]} {a["channel"]} {integer(a.get("delay_ms",0))}')
-    mask=integer(local.airbrakes['channel_mask'])
-    if mask>15 or len(local.airbrakes['conditions'])>8: raise ValueError('Invalid airbrake rule')
-    commands += [f'airbrake channels {mask}']
-    commands += [f'airbrake add {encode_condition(c)}' for c in local.airbrakes['conditions']]
+    mask=integer(local.surfaces['channel_mask'])
+    if mask>15 or len(local.surfaces['conditions'])>8: raise ValueError('Invalid control surface rule')
+    commands += [f'surface channels {mask}']
+    commands += [f'surface add {encode_condition(c)}' for c in local.surfaces['conditions']]
     for command in commands: validate_command(command)
     return commands
 

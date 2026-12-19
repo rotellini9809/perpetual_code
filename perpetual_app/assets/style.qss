@@ -22,7 +22,7 @@ QLabel#cardTitle { color: #27384b; font-size: 15px; font-weight: 600; }
 QLabel#metric { color: #183147; font-size: 27px; font-weight: 600; }
 QLabel#hint, QLabel#emptyState { color: #7b8998; font-size: 12px; }
 QLabel#emptyState { font-size: 14px; }
-QLabel#simPreflightError { color: #c43d3d; }
+QLabel#simPreflightError, QLabel#servoError { color: #c43d3d; }
 QLabel#sensorStatus { color: #7b8998; }
 QLabel#sensorStatus[state="available"] { color: #187f73; }
 QLabel#sensorStatus[state="unavailable"] { color: #c43d3d; }
@@ -94,6 +94,7 @@ QMenu { color: #213044; background: white; border: 1px solid #ccd7e2; }
 QMenu::item:selected { color: #123f3a; background: #e5f1ef; }
 QLabel#actuatorStatus[preparation="prepared"] { color: #187f73; }
 QLabel#actuatorStatus[preparation="unprepared"] { color: #c43d3d; }
+QLabel#actuatorStatus[preparation="unconfigured"] { color: #b46a35; }
 QTabWidget::pane { border: none; background: transparent; }
 QTabBar::tab { background: transparent; padding: 10px 20px; color: #758699; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: #147b74; border-bottom-color: #147b74; }

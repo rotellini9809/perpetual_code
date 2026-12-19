@@ -117,7 +117,7 @@ COAST 1 to DESCENT cancels pending activations, but new recovery rules can still
 - no return to any flight phase;
 - pending output activations are cancelled and no new ones start, even if a rule becomes true;
 - outputs already active complete: a pyro pulse already high runs to its end, a servo keeps its
-  commanded position; airbrake channels close to 0%;
+  commanded position; surface channels close to 0%;
 - sensor acquisition and recording continue. The log stores the ABORT phase and `abort_reason`
   (1 velocity, 2 tilt); the JSON export adds the first ABORT time and the machine parameters.
 

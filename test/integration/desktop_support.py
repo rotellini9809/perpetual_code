@@ -40,7 +40,7 @@ class Native:
         f=Future()
         if Native.refused_connections:
             Native.refused_connections-=1; f.set_exception(TimeoutError('Radio restarting')); return f
-        self.state='connected'; f.set_result(dict(device='Perpetual',protocol_version=1)); return f
+        self.state='connected'; f.set_result(dict(device='Perpetual',protocol_version=2)); return f
     def snapshot(self): return dict(state=self.state,transport=self.transport,port='PC_FIXTURE',reply_age_s=0,error=None)
     def request(self,command,timeout=5):
         self.commands.append(command); self.threads.append(threading.get_ident())

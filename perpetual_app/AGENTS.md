@@ -91,7 +91,7 @@ preflight fills the height beside one shared actuator card, which holds the Pyro
 preparation subsections separated by a subtle divider, each with its commands.
 
 **Summary.** The board-reported Bluetooth name is the large title, also over USB, with an em dash
-when disconnected or unavailable. Bistage/Airbrakes badges sit on the right, in ochre, only for the
+when disconnected or unavailable. Bistage/Control surfaces badges sit on the right, in ochre, only for the
 corresponding acknowledged, ready and enabled setting; hide disabled or unknown badges. Below, in
 normal text, only the applied-rule count: no rule names, no Configuration title, no large validity
 indicator. Configuration failures belong in the preflight list, with the firmware reason and a link
@@ -146,7 +146,7 @@ is cleared for a new connection.
 - The rule time is a delay after the conditions first become true, not a requirement that they
   stay true. Each assigned output has its own channel delay (default zero); activation waits for
   their sum. The pyro pulse length is firmware policy, not a GUI setting.
-- Condition editors (rules and airbrakes) offer second-stage phases only when the acknowledged
+- Condition editors (rules and control surfaces) offer second-stage phases only when the acknowledged
   board setting enables bistage. "All in-flight phases" is mask 14 in normal mode and 110 in
   bistage. Preserve existing masks when opening an editor; never silently rewrite saved conditions.
 
@@ -162,9 +162,9 @@ is cleared for a new connection.
   unsaved edits stay in the local draft. A draft already validated on the board must be applied or
   discarded first.
 
-**Airbrakes.** The continuous AND gate belongs to Configuration → Rules. Servos reserved for
-airbrakes cannot belong to ordinary rules. Endpoint captions are Closed 0% / Open 100%. Helpers
-live in `airbrakes.py`, the editor in `airbrake_dialog.py`.
+**Control surfaces.** The continuous AND gate belongs to Configuration → Rules. Servos reserved for
+control surfaces cannot belong to ordinary rules. Endpoint captions are Closed 0% / Open 100%. Helpers
+live in `surfaces.py`, the editor in `surface_dialog.py`.
 
 ## Test and simulation
 
@@ -186,15 +186,15 @@ live in `airbrakes.py`, the editor in `airbrake_dialog.py`.
   telemetry, also in simulation; missing data stays unavailable. Simulation recordings show only an
   illustrative 2S trace (8.4 to 8.2 V), display-only, never written to exports.
 - The details show Flight type from the saved `sensor_mode`, or Not available when missing.
-- The airbrake card sits directly below vertical velocity/acceleration and appears only when that
+- The control surface card sits directly below vertical velocity/acceleration and appears only when that
   flight's saved enable flag is true. It shows the commanded opening and the saved AND conditions,
   without a transition table, from the recorded metadata rather than current device settings.
-  Airbrake control state and opening percentages appear only here: the Dashboard neither polls nor
-  shows them, because the airbrakes do not move on the pad.
+  Control surface control state and opening percentages appear only here: the Dashboard neither polls nor
+  shows them, because the control surfaces do not move on the pad.
 
 ## Settings
 
-- Orientation, state machine and airbrake enable are saved individually. Local setting drafts live
+- Orientation, state machine and control surface enable are saved individually. Local setting drafts live
   in app state; activation and runs use only values acknowledged by the board.
 - Saved/unsaved status is communicated only by the Save/Saved button. Keep the label beside it
   hidden except for errors.
@@ -204,7 +204,7 @@ live in `airbrakes.py`, the editor in `airbrake_dialog.py`.
   Configuration/Storage. The orientation heading sits at the card's top left above its image, with
   ROCKET NOSE and its arrow above the image. The short transition note below the flight diagram is
   shared by normal and bistage; ABORT details stay in the bistage box.
-- **Airbrake enable** is an independent saved setting, off after reset, with a warning that a
+- **Control surface enable** is an independent saved setting, off after reset, with a warning that a
   compiled control law is required (the default law commands zero). The Dashboard shows only
   configuration hints (disabled in Settings, no dedicated servo) and shares preparation/release.
 - **Bluetooth name**: "Perpetual" by default, or "Perpetual-" plus up to 4 letters, digits or `-`;
@@ -218,7 +218,7 @@ live in `airbrakes.py`, the editor in `airbrake_dialog.py`.
 - Wrap every user-facing text in `t('English text')` at display time, never at import. Pass values
   as placeholders (`t('{count} rules applied', count=n)`) and add the Italian entry; the
   `desktop/translations` area fails on missing, unused or mismatched entries.
-- Texts kept in tables (e.g. `STATES`, airbrake `REASONS`) stay English and are translated with
+- Texts kept in tables (e.g. `STATES`, control surface `REASONS`) stay English and are translated with
   `t(value)` when shown; list new tables in `desktop_i18n.table_keys()`.
 - Error messages always stay English and are never wrapped in `t()`: exceptions, `state.error`
   (including firmware reasons inside refusals) and IMU procedure errors.
@@ -246,7 +246,7 @@ live in `airbrakes.py`, the editor in `airbrake_dialog.py`.
 | Configuration view, rule/channel editing, draft footer | `configuration_page.py`; editors in `dialogs.py` |
 | Pure configuration model and firmware draft transactions | `configuration.py` |
 | Six-face IMU calibration and saved verification | `imu_calibration_page.py`; board picture from `board_preview` in `orientation.py`; operations/polling in `controller.py`; Dashboard preflight row in `dashboard_page.py` |
-| Airbrake presentation and editor | `airbrakes.py`, `airbrake_dialog.py` |
+| Control surface presentation and editor | `surfaces.py`, `surface_dialog.py` |
 | Recorded flight curves, actuator markers and phase overlays | `flight_plot.py`; CSV loading in `flight_data.py`, view in `recorded_flights_page.py` |
 | Euler display convention | `orientation.py`: ZYX in an X-up reference; stored NAV Z-up angles and BODY gyro axes stay unchanged |
 | Device settings, bistage and maintenance | `settings_page.py`; board operations in `controller.py` |

@@ -32,7 +32,7 @@ def check_connections(app,wait):
             self.state='connecting'; self.ready=Future(); self.closed=Future(); self.close_called=False
         def connect(self): return self.ready
         def succeed(self):
-            self.state='connected'; self.ready.set_result(dict(device='Perpetual',protocol_version=1))
+            self.state='connected'; self.ready.set_result(dict(device='Perpetual',protocol_version=2))
         def snapshot(self): return dict(state=self.state,transport=self.transport,port=self.port,reply_age_s=0,error=None)
         def disconnect(self,wait=False): self.close_called=True; self.state='disconnecting'; return self.closed
         def finish_close(self): self.state='disconnected'; self.closed.set_result(None)

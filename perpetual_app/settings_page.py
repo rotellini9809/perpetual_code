@@ -20,7 +20,7 @@ class SettingsPage(QWidget):
     language_selected=Signal(str) # A local app preference: the window saves it and offers a restart.
 
     def __init__(self,controller):
-        super().__init__(); self.controller=controller; self._rendered_machine=None; self._rendered_airbrakes=None
+        super().__init__(); self.controller=controller; self._rendered_machine=None; self._rendered_surfaces=None
         _,box=create_page(t('Settings'),t('Board orientation, state machine and device management. Operations are available with the board connected, disarmed and idle.'),self)
         frame,body=setting_card(t('Board orientation')); box.addWidget(frame)
         self.orientation_panel=OrientationPanel(self.controller); body.addWidget(self.orientation_panel)
@@ -48,15 +48,15 @@ class SettingsPage(QWidget):
         self.machine_saved=label('','hint'); self.machine_saved.setWordWrap(True); self.machine_saved.hide(); body.addWidget(self.machine_saved)
         self.bistage_enabled.toggled.connect(self._edit_machine)
         self.bistage_min_speed.valueChanged.connect(self._edit_machine)
-        self.airbrakes_save=button(t('Save'),lambda:self.controller.save_airbrakes(self.airbrakes_enabled.isChecked()),'saveAction')
-        frame,body=setting_card(t('Airbrakes'),self.airbrakes_save); box.addWidget(frame)
-        self.airbrakes_enabled=QCheckBox(t('Enable airbrakes')); body.addWidget(self.airbrakes_enabled)
-        warning=label(t('To use the airbrakes, a control law must be implemented and loaded in the firmware. The default version keeps the servos closed at 0%: enabling this option alone will not open them.'),'controlWarning')
+        self.surfaces_save=button(t('Save'),lambda:self.controller.save_surfaces(self.surfaces_enabled.isChecked()),'saveAction')
+        frame,body=setting_card(t('Control surfaces'),self.surfaces_save); box.addWidget(frame)
+        self.surfaces_enabled=QCheckBox(t('Enable control surfaces')); body.addWidget(self.surfaces_enabled)
+        warning=label(t('To use the control surfaces, a control law must be implemented and loaded in the firmware. The default version keeps the servos at 0% (rest position): enabling this option alone will not move them.'),'controlWarning')
         warning.setWordWrap(True); body.addWidget(warning)
-        hint=label(t('Dedicated channels and AND conditions are set in Configuration → Rules → Configure airbrakes.'),'hint')
+        hint=label(t('Dedicated channels and AND conditions are set in Configuration → Rules → Configure control surfaces.'),'hint')
         hint.setWordWrap(True); body.addWidget(hint)
-        self.airbrakes_saved=label('','hint'); self.airbrakes_saved.setWordWrap(True); body.addWidget(self.airbrakes_saved)
-        self.airbrakes_enabled.toggled.connect(lambda enabled:self.controller.edit_setting('airbrakes',enabled))
+        self.surfaces_saved=label('','hint'); self.surfaces_saved.setWordWrap(True); body.addWidget(self.surfaces_saved)
+        self.surfaces_enabled.toggled.connect(lambda enabled:self.controller.edit_setting('surfaces',enabled))
         self.bluetooth_save=button(t('Rename'),self._rename_bluetooth,'saveAction')
         frame,body=setting_card(t('Bluetooth name'),self.bluetooth_save); box.addWidget(frame)
         self.bluetooth_current=label('','settingsDescription'); self.bluetooth_current.setWordWrap(True); body.addWidget(self.bluetooth_current)
@@ -105,7 +105,7 @@ class SettingsPage(QWidget):
     def render(self,state):
         self.orientation_panel.render(state)
         self._render_machine(state)
-        self._render_airbrakes(state)
+        self._render_surfaces(state)
         self._render_bluetooth(state)
         maintenance=state.editable and not state.sim.get('active') and not state.status.get('sensor_hil_active')
         self.factory_reset_button.setEnabled(maintenance)
@@ -137,25 +137,25 @@ class SettingsPage(QWidget):
     def _edit_machine(self):
         self.controller.edit_setting('machine',(self.bistage_enabled.isChecked(),self.bistage_min_speed.value()))
 
-    def _render_airbrakes(self,state):
-        saved=state.airbrakes if state.connected else {}
-        local=state.local_setting('airbrakes')
+    def _render_surfaces(self,state):
+        saved=state.surfaces if state.connected else {}
+        local=state.local_setting('surfaces')
         observed=(state.connected,local,saved.get('ready'),bool(saved))
-        if observed!=self._rendered_airbrakes:
-            self._rendered_airbrakes=observed
-            self.airbrakes_enabled.blockSignals(True); self.airbrakes_enabled.setChecked(local); self.airbrakes_enabled.blockSignals(False)
+        if observed!=self._rendered_surfaces:
+            self._rendered_surfaces=observed
+            self.surfaces_enabled.blockSignals(True); self.surfaces_enabled.setChecked(local); self.surfaces_enabled.blockSignals(False)
         editable=state.editable and not state.dirty and not state.staged and not state.sim.get('active') and not state.status.get('sensor_hil_active') and bool(saved)
-        self.airbrakes_enabled.setEnabled(editable)
-        changed=not saved.get('ready',True) or state.setting_changed('airbrakes')
-        self.airbrakes_save.setEnabled(editable and changed)
-        self.airbrakes_save.setText(t('Saved') if state.connected and saved and not changed else t('Save'))
+        self.surfaces_enabled.setEnabled(editable)
+        changed=not saved.get('ready',True) or state.setting_changed('surfaces')
+        self.surfaces_save.setEnabled(editable and changed)
+        self.surfaces_save.setText(t('Saved') if state.connected and saved and not changed else t('Save'))
         text=t('Connect the board to read this setting.')
         if state.connected:
             if not saved.get('ready',True): text=t('Invalid setting: save it again.')
             elif 'enabled' in saved:
                 text=t('Unsaved change: press Save.') if changed else ''
-        self.airbrakes_saved.setText(text)
-        self.airbrakes_saved.setVisible(bool(text))
+        self.surfaces_saved.setText(text)
+        self.surfaces_saved.setVisible(bool(text))
 
     def _render_machine(self,state):
         machine=state.machine if state.connected else {}

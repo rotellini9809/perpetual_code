@@ -37,7 +37,7 @@ private:
   __attribute__((noinline)) bool controlReply(Source source, const char *command, bool valid, bool hasId, uint32_t id, char *output, std::size_t capacity);
   __attribute__((noinline)) bool powerReply(const char *command, bool valid, bool hasId, uint32_t id, char *output, std::size_t capacity);
   __attribute__((noinline)) bool bluetoothNameReply(const char *command, const char *arguments, bool hasId, uint32_t id, char *output, std::size_t capacity);
-  __attribute__((noinline)) bool airbrakeStatusReply(const char *command, const char *arguments, bool hasId, uint32_t id, char *output, std::size_t capacity);
+  __attribute__((noinline)) bool surfaceStatusReply(const char *command, const char *arguments, bool hasId, uint32_t id, char *output, std::size_t capacity);
   bool occupied() const;
   bool powerBusy() const;
   Source owner_ = Source::None;

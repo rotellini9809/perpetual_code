@@ -11,7 +11,7 @@
 | `navigation/` | Sensor preprocessing (`SensorPipeline`), attitude, vertical Kalman filter and flight phase detection |
 | `flight/` | Arming lifecycle (`ArmingController`), run ownership (`RunController`), the shared runtime (`FlightRuntime`), output timing (`OutputExecutor`), gyro collection at arming and IMU calibration |
 | `configuration/` | Rule model and validator, rule engine, applied/draft settings (`ConfigurationService`) and their commands |
-| `control/` | [Airbrake](AIRBRAKES.md) gate, control law contract and servo commands |
+| `control/` | [Control surface](CONTROL_SURFACES.md) gate, control law contract and servo commands |
 | `storage/` | Flash driver adapter, settings stores, flight directory, recorder and its core-1 worker |
 | `simulation/` | Sensor HIL, embedded Hoppino and bistage simulation sources, estimate replay |
 | `communication/` | Framing, request IDs and replies per connection (`CommandService`), command routing and arming commands |
@@ -28,7 +28,7 @@ flowchart LR
     S["Sensor source<br>hardware, HIL or simulation"] --> P["SensorPipeline<br>bias + mounting"]
     P --> N["Navigation<br>attitude, Kalman, phase"]
     N --> R["Rule engine"]
-    N --> A["Airbrake gate + law"]
+    N --> A["Surface gate + law"]
     R --> O["OutputExecutor<br>pyro + servo"]
     A --> O
     P --> Q["Recording queue"]
@@ -45,7 +45,7 @@ There are three:
 - `SimulatedSensorSource`: the embedded Hoppino flight (200 Hz) or a synthetic two-stage profile.
 
 `FlightRuntime::poll()` reads the selected source and does everything else the same way for all
-three: timestamp checks, preprocessing, navigation, rules, airbrakes, outputs and optional
+three: timestamp checks, preprocessing, navigation, rules, control surfaces, outputs and optional
 recording. Simulation therefore exercises the flight code itself; there are no simulation branches
 in the filter or the detector.
 

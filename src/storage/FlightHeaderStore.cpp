@@ -114,7 +114,7 @@ bool FlightHeaderStore::create(uint32_t address, const recovery::Configuration &
   }
   page_[CalibrationOffset]=calibration.available ? uint8_t(1 | (calibration.sensorAxes ? 2 : 0) | (calibration.gyroCalibrated ? 4 : 0)) : 0;
   if (calibration.available) {
-    put(page_+200,calibration.airbrakeLawVersion,4); page_[204]=calibration.airbrakesEnabled;
+    put(page_+200,calibration.surfaceLawVersion,4); page_[204]=calibration.surfacesEnabled;
     page_[192]=calibration.machine.bistage; putFloat(page_+196,calibration.machine.minimumCoastVelocity);
     putFloat(page_+164,calibration.referenceAltitude);
     if (calibration.sensorAxes) {
@@ -173,7 +173,7 @@ bool FlightHeaderStore::load(uint32_t address) {
     else {
       if (page_[192]>1) return fail(HeaderError::Corrupt);
       if (page_[204]>1) return fail(HeaderError::Corrupt);
-      c.airbrakesEnabled=page_[204]; c.airbrakeLawVersion=get32(page_+200,4);
+      c.surfacesEnabled=page_[204]; c.surfaceLawVersion=get32(page_+200,4);
       c.machine.bistage=page_[192]; c.machine.minimumCoastVelocity=getFloat(page_+196);
       c.referenceAltitude=getFloat(page_+164);
       if (c.sensorAxes) {

@@ -1,4 +1,4 @@
-PERPETUAL · FLIGHT CONSOLE · v0.1.0
+PERPETUAL · FLIGHT CONSOLE · v0.1.1
 
 Desktop app for the Perpetual flight computer. Every feature was tested on the bench and
 works correctly; the system has not been flight tested yet.
@@ -30,7 +30,7 @@ Configuration: deployment rules, channels and IMU calibration. Changes stay in a
 Test and simulation: onboard simulation (Hoppino, or a 25 s two-boost profile in bistage mode),
   with optional recording to memory and optional physical outputs.
 Recorded flights: read the flight list, download CSV + JSON, view the plots, or open a local CSV.
-Settings: board orientation, state machine, airbrakes, language, factory reset and memory format.
+Settings: board orientation, state machine, surfaces, language, factory reset and memory format.
 Console: manual commands and the board's replies.
 
 GOOD TO KNOW

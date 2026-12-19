@@ -90,10 +90,10 @@ class MainWindow(QMainWindow):
 
     def show_configuration_issue(self):
         error=self.controller.state.status.get('config_error')
-        settings=error in ('STATE_MACHINE_INVALID','AIRBRAKES_SETTING_INVALID')
+        settings=error in ('STATE_MACHINE_INVALID','SURFACES_SETTING_INVALID')
         self.navigate(SETTINGS_PAGE if settings else CONFIGURATION_PAGE)
         if settings:
-            target=self.settings_page.bistage_parameters if error=='STATE_MACHINE_INVALID' else self.settings_page.airbrakes_enabled
+            target=self.settings_page.bistage_parameters if error=='STATE_MACHINE_INVALID' else self.settings_page.surfaces_enabled
             self.pages.widget(SETTINGS_PAGE).ensureWidgetVisible(target)
 
     def open_imu_calibration(self):

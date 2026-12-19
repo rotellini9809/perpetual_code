@@ -7,6 +7,9 @@ import threading
 import time
 
 
+PROTOCOL_VERSION = 2 # Must match `info` on the board; 2 renamed airbrakes to control surfaces.
+
+
 class CommandError(RuntimeError):
     """The device replied with a normal command rejection; the link is healthy."""
     def __init__(self, command, response):
@@ -40,12 +43,12 @@ def validate_command(command):
 # Commands that only read: resending one can never change the board. Anything else is never resent,
 # because a radio reconnect resets the board's ID cache and the resend would execute again.
 _READ_ONLY = {'ping', 'info', 'status', 'sensors', 'diag', 'capabilities', 'help', 'preflight',
-              'control status', 'bluetooth status', 'imu status', 'sim status', 'sim events', 'airbrake status',
+              'control status', 'bluetooth status', 'imu status', 'sim status', 'sim events', 'surface status',
               'config show', 'config draft', 'config validate', 'config orientation', 'config machine',
-              'config airbrakes', 'pyro continuity', 'flights status', 'flights failure', 'flights timing',
+              'config surfaces', 'pyro continuity', 'flights status', 'flights failure', 'flights timing',
               'rule list'}
 _READ_ONLY_PREFIXES = ('rule show ', 'condition show ', 'output show ', 'servo show ', 'pyro show ',
-                       'airbrake show', 'flights list ', 'flights info ', 'flights config ', 'flights block ',
+                       'surface show', 'flights list ', 'flights info ', 'flights config ', 'flights block ',
                        'flights summary ', 'flights calibration ')
 
 
@@ -350,8 +353,12 @@ class DeviceConnection:
             client = Client(link, stop=self._stop, observer=self.observer)
             # No resend while probing: a silent port is usually another device; try the next one.
             info = client.request('info', timeout=8, retries=0)
-            if info.get('device') != 'Perpetual' or type(info.get('protocol_version')) is not int or info['protocol_version'] != 1:
+            version = info.get('protocol_version')
+            if info.get('device') != 'Perpetual' or type(version) is not int:
                 raise ProtocolError('Unexpected device or unsupported protocol version')
+            if version != PROTOCOL_VERSION:
+                raise ProtocolError(f'Firmware protocol {version}, app expects {PROTOCOL_VERSION}: '
+                                    'flash the firmware from the same release as the app')
             control = client.request('control status', timeout=self._timeout)
             if control.get('transport') not in ('usb', 'bluetooth'):
                 raise ProtocolError('Missing transport identity')

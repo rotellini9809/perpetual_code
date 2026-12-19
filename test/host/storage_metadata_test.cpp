@@ -146,13 +146,13 @@ void run() {
   assert(!unavailable.load(out, limits) && unavailable.error() == ConfigError::Io);
 
   // Settings are separate types: damage to one never touches another.
-  assert(store.saveOrientation(4, true) && store.saveAirbrakes(true, true));
+  assert(store.saveOrientation(4, true) && store.saveSurfaces(true, true));
   StateMachineSettings machine; machine.bistage = true; machine.minimumCoastVelocity = 35.5f;
   assert(store.saveStateMachine(machine, true));
   auto damaged = flash; damaged.bytes[newest(damaged, 2) + 256] ^= 1; ConfigurationStore settings(damaged);
   uint8_t axis = 0; bool enabled = false; StateMachineSettings loaded;
   assert(!settings.loadOrientation(axis) && settings.error() == ConfigError::Corrupt);
-  assert(settings.loadAirbrakes(enabled) && enabled && settings.loadStateMachine(loaded) && loaded.bistage && loaded.minimumCoastVelocity == 35.5f);
+  assert(settings.loadSurfaces(enabled) && enabled && settings.loadStateMachine(loaded) && loaded.bistage && loaded.minimumCoastVelocity == 35.5f);
   assert(settings.saveOrientation(2, true) && settings.loadOrientation(axis) && axis == 2); // A new save clears the damage.
 
   // Compaction keeps the newest copy of every type, and a carried damage flag survives it.
@@ -163,7 +163,7 @@ void run() {
     assert(cycle.save(c, limits, true)); assert(rotStore.save(c, limits, true));
   }
   assert(cycle.load(out, limits) && encoded(out) == encoded(c));
-  assert(cycle.loadOrientation(axis) && axis == 4 && cycle.loadAirbrakes(enabled) && enabled);
+  assert(cycle.loadOrientation(axis) && axis == 4 && cycle.loadSurfaces(enabled) && enabled);
   assert(cycle.loadStateMachine(loaded) && loaded.bistage);
   assert(!rotStore.loadOrientation(axis) && rotStore.error() == ConfigError::Corrupt); // Still Corrupt after compactions.
   neighbors(cycling);
@@ -191,7 +191,7 @@ void run() {
   imu.load(); assert(imu.save(record) && imu.invalidate() && !imu.identityAllowed());
   assert(store.clear(true));
   assert(!store.load(out, limits) && store.error() == ConfigError::Missing && !store.loadOrientation(axis));
-  assert(store.loadAirbrakes(enabled) && !enabled && store.loadStateMachine(loaded) && !loaded.bistage);
+  assert(store.loadSurfaces(enabled) && !enabled && store.loadStateMachine(loaded) && !loaded.bistage);
   ImuCalibrationStore afterReset(flash); assert(afterReset.load() && afterReset.record().revision == 3 && !afterReset.identityAllowed());
   // Test-only identity restore: calibration and revocation go, settings stay.
   assert(store.saveOrientation(2, true) && afterReset.restoreIdentityForTesting());
@@ -261,7 +261,7 @@ std::vector<uint8_t> encoded(const recovery::Configuration &config) {
 void calibrationRoundtrip() {
   HeaderFlash flash; FlightHeaderStore header(flash);
   FlightCalibration c; c.available=c.sensorAxes=c.gyroCalibrated=true; c.upAxis=5;
-  c.referenceAltitude=123.25f; c.airbrakeLawVersion=37;
+  c.referenceAltitude=123.25f; c.surfaceLawVersion=37;
   c.accelScale[0]=1.03125f; c.accelScale[2]=.96875f; c.accelCalibrationRevision=123;
   for (unsigned i=0;i<3;++i) { c.gyroBias[i]=(int(i)-1)*.03125f; c.accelBias[i]=(int(i)-1)*.25f; }
   auto invalid=c; invalid.gyroBias[0]=std::numeric_limits<float>::infinity();
@@ -270,7 +270,7 @@ void calibrationRoundtrip() {
   c.gyroBias[0]=999; c.referenceAltitude=999; // Mutating current settings cannot change a recorded flight.
   FlightHeaderStore reboot(flash); assert(reboot.load(0x30000));
   const auto &saved=reboot.view()->calibration;
-  assert(saved.airbrakeLawVersion==37);
+  assert(saved.surfaceLawVersion==37);
   assert(saved.accelScale[0]==1.03125f && saved.accelScale[2]==.96875f && saved.accelCalibrationRevision==123);
   assert(saved.available && saved.sensorAxes && saved.gyroCalibrated && saved.upAxis==5);
   assert(saved.referenceAltitude==123.25f && saved.gyroBias[0]==-.03125f && saved.accelBias[2]==.25f);

@@ -250,7 +250,7 @@ const int AccelCodes[3] = {-32768, 1024, 32767}, GyroCodes[3] = {-1, 0, 28571};
 FlightSample sample(uint32_t n, recovery::FlightPhase phase = recovery::FlightPhase::Coast) {
   FlightSample s; s.timeUs = uint64_t(n) * 2100 + 7; s.imuSequence = n + 1; s.phase = phase;
   s.batteryMv = n ? 8240 : UINT16_MAX;
-  s.airbrakes.channelMask = 3; s.airbrakes.flags = 3; s.airbrakes.opening = {{2500, 10000, 65535, 65535}};
+  s.surfaces.channelMask = 3; s.surfaces.flags = 3; s.surfaces.opening = {{2500, 10000, 65535, 65535}};
   for (unsigned i = 0; i < 3; ++i) {
     s.values[FlightSample::AccelX + i] = accelFromCode(AccelCodes[i]);
     s.values[FlightSample::GyroX + i] = gyroFromCode(GyroCodes[i]);
@@ -339,7 +339,7 @@ void run() {
     assert(f.angles[0] == 150 && f.angles[1] == -225 && f.angles[2] == 17999);
     assert(f.baroFresh == (i % 4 == 0));
     if (f.baroFresh) assert(f.pressure64 == 6484832 && f.temperatureCenti == 2250 && f.baroAgeUs == 300);
-    assert(f.state.batteryMv == (i ? 8240 : UINT16_MAX) && f.state.airbrakes.opening[1] == 10000 && f.state.airbrakes.flags == 3);
+    assert(f.state.batteryMv == (i ? 8240 : UINT16_MAX) && f.state.surfaces.opening[1] == 10000 && f.state.surfaces.flags == 3);
   }
   // Golden little-endian layout, independent of the reference decoder.
   const uint8_t *b = flash.bytes.data() + 0x30000;
@@ -347,7 +347,7 @@ void run() {
   assert(b[8] == 7 && b[16] == 0 && b[20] == 0x00 && b[21] == 0x00 && b[22] == 0x03 && b[24] == 7 && b[32] == 1);
   assert(b[40] == 0 && b[42] == 0xFF && b[43] == 0xFF && b[47] == 0); // Default state before the first record.
   assert(b[64] == 0x60 && b[65] == 2 && b[66] == 0);                  // STATUS: COAST.
-  assert(b[67] == 0xA0 && b[68] == 3 && b[71] == 3 && b[72] == 0xC4 && b[73] == 0x09 && b[74] == 0x10 && b[75] == 0x27); // AIRBRAKE.
+  assert(b[67] == 0xA0 && b[68] == 3 && b[71] == 3 && b[72] == 0xC4 && b[73] == 0x09 && b[74] == 0x10 && b[75] == 0x27); // CONTROL SURFACE.
   assert(b[76] == 0x40 && b[77] == 0x2C && b[78] == 0x01);           // BARO, age 300 us.
   assert(b[84] == 0x21 && b[85] == 0 && b[86] == 0 && b[87] == 0x00 && b[88] == 0x80); // FRAME with estimates, ax = -32768.
   assert(b[0x800 - 256] == 'P' && b[0x700] == 'P' && b[0x701] == 'S' && b[0x702] == 'C' && b[0x703] == 'M'); // Commit page.

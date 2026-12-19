@@ -54,7 +54,7 @@ ValidationResult validate(const Configuration &config, const ValidationLimits &l
   if (limits.minServoUs == 0 || limits.minServoUs >= limits.maxServoUs ||
       limits.maxPyroPulseMs == 0 || limits.maxTimingMs == 0)
     return failure(ValidationError::InvalidLimits);
-  if (config.ruleCount == 0 && !config.airbrakes.channelMask) return failure(ValidationError::EmptyPlan);
+  if (config.ruleCount == 0 && !config.surfaces.channelMask) return failure(ValidationError::EmptyPlan);
   if (config.ruleCount > MaxRules) return failure(ValidationError::TooManyRules);
 
   // Check all counts/IDs before following any dependency or indexing an array.
@@ -102,20 +102,19 @@ ValidationResult validate(const Configuration &config, const ValidationLimits &l
       assigned[kind][channel] = true;
     }
   }
-  const auto &airbrakes=config.airbrakes;
-  if (airbrakes.channelMask>15 || airbrakes.conditionCount>MaxConditions || (airbrakes.channelMask && !airbrakes.conditionCount))
+  const auto &surfaces=config.surfaces;
+  if (surfaces.channelMask>15 || surfaces.conditionCount>MaxConditions || (surfaces.channelMask && !surfaces.conditionCount))
     return failure(ValidationError::InvalidConditionCount);
-  for (std::size_t j=0;j<airbrakes.conditionCount;++j) {
-    const auto &condition=airbrakes.conditions[j];
+  for (std::size_t j=0;j<surfaces.conditionCount;++j) {
+    const auto &condition=surfaces.conditions[j];
     if (!validCondition(condition,limits.maxTimingMs)) return failure(ValidationError::InvalidCondition,Field::Condition,0,j);
     if (condition.kind==ConditionKind::TimeSinceRule && (!condition.reference || findRule(config,condition.reference)==MaxRules))
       return failure(ValidationError::InvalidReference,Field::Condition,0,j);
   }
-  for (unsigned i=0;i<ChannelCount;++i) if (airbrakes.channelMask&(1u<<i)) {
-    if (assigned[1][i]) return failure(ValidationError::DuplicateOutput,Field::Servo,0,i);
-    const auto &servo=config.servos[i];
-    if (!servo.calibrated || servo.initialUs==servo.finalUs) return failure(ValidationError::InvalidServoSettings,Field::Servo,0,i);
-  }
+  // Like ordinary servo rules, control surfaces may be saved before their positions are set:
+  // preflight, ARM and the run start refuse servos that are not configured.
+  for (unsigned i=0;i<ChannelCount;++i)
+    if ((surfaces.channelMask&(1u<<i)) && assigned[1][i]) return failure(ValidationError::DuplicateOutput,Field::Servo,0,i);
   std::array<uint8_t, MaxRules> visitState{};
   for (std::size_t i = 0; i < config.ruleCount; ++i)
     if (cycle(config, i, visitState)) return failure(ValidationError::DependencyCycle, Field::Rule, config.rules[i].id);
@@ -132,6 +131,8 @@ ValidationResult validate(const Configuration &config, const ValidationLimits &l
         (!servo.calibrated || servo.initialUs < limits.minServoUs || servo.initialUs > limits.maxServoUs ||
          servo.finalUs < limits.minServoUs || servo.finalUs > limits.maxServoUs))
       return failure(ValidationError::InvalidServoSettings, Field::Servo, 0, i);
+    if (servo.calibrated && servo.initialUs == servo.finalUs)
+      return failure(ValidationError::ServoPositionsEqual, Field::Servo, 0, i);
   }
   return {};
 }
@@ -144,7 +145,7 @@ const char *errorName(ValidationError error) {
     RECOVERY_ERROR(InvalidName); RECOVERY_ERROR(InvalidConditionCount); RECOVERY_ERROR(InvalidAssignmentCount);
     RECOVERY_ERROR(InvalidCondition); RECOVERY_ERROR(InvalidReference); RECOVERY_ERROR(DependencyCycle);
     RECOVERY_ERROR(InvalidOutput); RECOVERY_ERROR(DuplicateOutput); RECOVERY_ERROR(InvalidPyroSettings);
-    RECOVERY_ERROR(InvalidServoSettings); RECOVERY_ERROR(InvalidTiming);
+    RECOVERY_ERROR(InvalidServoSettings); RECOVERY_ERROR(InvalidTiming); RECOVERY_ERROR(ServoPositionsEqual);
 #undef RECOVERY_ERROR
   }
   return "UnknownValidationError";

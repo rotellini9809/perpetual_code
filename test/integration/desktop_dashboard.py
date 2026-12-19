@@ -128,13 +128,14 @@ def check_servo_preparation(app,wait):
         # Missing endpoints lead to the local editor without sending a preparation command.
         unconfigured=applied.clone(); unconfigured.servos[0]=deepcopy(empty_servo)
         controller.state.base=unconfigured; controller.state.local=unconfigured.clone(); window.render()
-        window.dashboard_page.servo_selection[0].setChecked(True)
+        # It cannot be ticked; with nothing ticked the button leads to its setup.
+        assert not window.dashboard_page.servo_selection[0].isEnabled() and window.dashboard_page.servo_states[0].text()=='non configurato'
+        assert window.dashboard_page.servo_states[0].property('preparation')=='unconfigured'
         assert window.dashboard_page.prepare_servos_button.text()=='Vai alla configurazione' and window.dashboard_page.prepare_servos_button.objectName()=='configureServo'
         before=len(backend.commands)
         with patch('perpetual_app.configuration_page.ChannelDialog') as editor:
-            editor.return_value.exec.return_value=0
             window.dashboard_page.prepare_servos_button.click()
-            assert editor.call_args.args[2]==1
+            assert not editor.called # Only the tab, with SERVO 1 selected: no editor opens.
         assert len(backend.commands)==before and window.pages.currentIndex()==1
         assert window.configuration_page.tabs.currentIndex()==1 and window.configuration_page.channels_table.currentRow()==4
         # Confirm saves that servo straight to the board (state back in step with the board first:

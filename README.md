@@ -70,7 +70,7 @@
 - **Configurable recovery rules**: conditions on phase, altitude, speed and time drive **4 pyro
   channels** and **4 servo channels**, with delays and dependencies between rules. Plans are
   validated on the board before they are applied.
-- **Airbrakes**: a continuous servo control interface where you plug in your own control law.
+- **Control surfaces**: a continuous servo control interface where you plug in your own control law.
 - **Flight recording**: sensor data, estimates and events are logged to the onboard 16 MB flash
   from the second core, so recording never blocks the flight loop. Each flight can record **about
   16 minutes** from launch at the full IMU rate (476 Hz). Flights survive power loss; when a new
@@ -145,7 +145,7 @@ flowchart TB
         N("Navigation · core 0<br>attitude, Kalman, flight phase")
         subgraph Control["Flight control"]
             R("Recovery rules")
-            A("Airbrake control")
+            A("Surface control")
             O("Outputs<br>4 pyro + 4 servo")
         end
         subgraph Data["Data & ground link"]
@@ -305,7 +305,7 @@ Start from the [documentation map](docs/README.md). To learn the desktop app, re
 - [Flight state machines](docs/technical/STATE_MACHINES.md): single-stage and two-stage
 - [Navigation and calibration](docs/technical/NAVIGATION.md)
 - [Configuration and recovery rules](docs/technical/CONFIGURATION.md)
-- [Airbrakes](docs/technical/AIRBRAKES.md)
+- [Control surfaces](docs/technical/CONTROL_SURFACES.md)
 - [Storage behavior](docs/technical/STORAGE.md) and [binary formats](docs/technical/STORAGE_FORMAT.md)
 - [USB / Bluetooth protocol](docs/technical/USB.md)
 - [Desktop app](docs/technical/DESKTOP.md)

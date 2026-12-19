@@ -30,11 +30,11 @@ unsigned Encoder::group(const FlightSample &s, bool history, bool deliberate, ui
     out[n++] = uint8_t(Status << 5); out[n++] = phase; out[n++] = abort;
   }
   if (s.batteryMv != current_.batteryMv) { out[n++] = uint8_t(Battery << 5); put(out + n, s.batteryMv, 2); n += 2; }
-  if (!sameAirbrakes(s.airbrakes, current_.airbrakes)) {
-    out[n++] = uint8_t(Airbrake << 5); put(out + n, s.airbrakes.flags, 2); n += 2;
-    out[n++] = s.airbrakes.failedConditions; out[n++] = s.airbrakes.channelMask;
+  if (!sameSurfaces(s.surfaces, current_.surfaces)) {
+    out[n++] = uint8_t(Surface << 5); put(out + n, s.surfaces.flags, 2); n += 2;
+    out[n++] = s.surfaces.failedConditions; out[n++] = s.surfaces.channelMask;
     for (unsigned i = 0; i < 4; ++i)
-      if (s.airbrakes.channelMask & (1u << i)) { put(out + n, s.airbrakes.opening[i], 2); n += 2; }
+      if (s.surfaces.channelMask & (1u << i)) { put(out + n, s.surfaces.opening[i], 2); n += 2; }
   }
   if (havePrevious_ && s.imuSequence != previousSequence_ + 1) {
     const uint32_t lost = s.imuSequence - previousSequence_ - 1;
@@ -79,7 +79,7 @@ unsigned Encoder::group(const FlightSample &s, bool history, bool deliberate, ui
 Encoder::Result Encoder::add(const FlightSample &s, bool history, bool deliberate) {
   if (havePrevious_ && (s.imuSequence <= previousSequence_ || s.timeUs <= previousTimeUs_)) return Result::Invalid;
   if (uint8_t(s.phase) > uint8_t(recovery::FlightPhase::Abort) || uint8_t(s.abortReason) > uint8_t(recovery::AbortReason::Tilt) ||
-      s.airbrakes.channelMask > 15 || (s.airbrakes.flags & ~511u)) return Result::Invalid;
+      s.surfaces.channelMask > 15 || (s.surfaces.flags & ~511u)) return Result::Invalid;
   // Mid-block references must fit the 16-bit GAP and 32-bit TIME fields; a new
   // block starts from absolute values in its header instead.
   if (frames_ && (s.imuSequence - previousSequence_ - 1 > 0xFFFF || s.timeUs - previousTimeUs_ > 0xFFFFFFFFu)) return Result::Full;
@@ -89,7 +89,7 @@ Encoder::Result Encoder::add(const FlightSample &s, bool history, bool deliberat
   if (!frames_) { blockStart_ = current_; firstTimeUs_ = s.timeUs; firstSequence_ = s.imuSequence; }
   memcpy(payload_ + used_, bytes, n); used_ = uint16_t(used_ + n); ++frames_;
   current_.phase = uint8_t(s.phase); current_.abortReason = uint8_t(s.abortReason);
-  current_.batteryMv = s.batteryMv; current_.airbrakes = s.airbrakes;
+  current_.batteryMv = s.batteryMv; current_.surfaces = s.surfaces;
   previousTimeUs_ = s.timeUs; previousSequence_ = s.imuSequence; havePrevious_ = true;
   return Result::Ok;
 }
@@ -100,9 +100,9 @@ void Encoder::seal(uint8_t (&body)[BodyBytes], uint64_t sequence, uint32_t index
   put(body + 8, sequence, 8); put(body + 16, index, 4); put(body + 20, address, 4);
   put(body + 24, firstTimeUs_, 8); put(body + 32, firstSequence_, 4); put(body + 36, frames_, 2); put(body + 38, used_, 2);
   body[40] = blockStart_.phase; body[41] = blockStart_.abortReason; put(body + 42, blockStart_.batteryMv, 2);
-  put(body + 44, blockStart_.airbrakes.flags, 2); body[46] = blockStart_.airbrakes.failedConditions;
-  body[47] = blockStart_.airbrakes.channelMask;
-  for (unsigned i = 0; i < 4; ++i) put(body + 48 + 2 * i, blockStart_.airbrakes.opening[i], 2);
+  put(body + 44, blockStart_.surfaces.flags, 2); body[46] = blockStart_.surfaces.failedConditions;
+  body[47] = blockStart_.surfaces.channelMask;
+  for (unsigned i = 0; i < 4; ++i) put(body + 48 + 2 * i, blockStart_.surfaces.opening[i], 2);
   memcpy(body + PayloadOffset, payload_, used_);
   put(body + CrcOffset, binary::crc(body, CrcOffset), 4);
   used_ = frames_ = 0;

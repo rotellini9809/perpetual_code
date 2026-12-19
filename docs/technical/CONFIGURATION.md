@@ -2,8 +2,8 @@
 
 The configuration says when each output fires. It is a set of **rules**: each rule has
 conditions, a delay and the outputs it drives. It also holds the servo end points and the
-[airbrake](AIRBRAKES.md) gate. Device settings stored next to it (board orientation, state
-machine, airbrake enable) are covered [below](#device-settings).
+[control surface](CONTROL_SURFACES.md) gate. Device settings stored next to it (board orientation, state
+machine, control surface enable) are covered [below](#device-settings).
 
 `RecoveryConfiguration` is the in-memory model with a pure validator, `RecoveryRuleEngine`
 evaluates it during a run, and `ConfigurationService` owns the applied configuration and the
@@ -17,7 +17,7 @@ per-connection draft. None of them depends on hardware, transport or storage.
 - Each rule has a stable non-zero ID used for references, so renaming or reordering never changes
   dependencies. The app hides IDs and shows names.
 - Every rule is active and runs at most once per flight.
-- A configuration with no rules and no airbrakes is invalid.
+- A configuration with no rules and no control surfaces is invalid.
 
 **Conditions** of a rule are combined with AND:
 
@@ -47,7 +47,7 @@ elapsed. Both delays default to zero and are at most `max_timing_ms` (3600000 ms
 on. A servo output moves from its initial to its final PWM position (1000–2000 µs) and holds it.
 Servo end points can be saved later than the rule, but physical ARM is refused
 (`SERVOS_NOT_CONFIGURED`) until every servo used by a rule has them. Virtual simulation does not
-need them, except for airbrakes.
+need them, except for control surfaces.
 
 **Validation** rejects missing or self references, cycles between rules, empty conditions or
 outputs, invalid numbers and channels used twice, and reports the first error with its field,
@@ -84,7 +84,7 @@ connection that opened it; a disconnect discards the draft, never the applied se
 Edits require a disarmed board and an active draft; `config begin` refuses if a draft already
 exists. Apply replies `"applied":true,"persisted":true,"verified":true` on success.
 
-Rules, orientation, state machine and airbrake enable are separate records in the device
+Rules, orientation, state machine and control surface enable are separate records in the device
 journal; each save writes a new copy beside the previous one. Boot loads and checks the newest
 copy; missing or invalid settings leave the board without a configuration, and the board never
 formats anything or installs a default. If a save fails after it started, the draft stays
@@ -146,17 +146,17 @@ and no active draft.
 | `config orientation` | Read `up_axis` and `orientation_ready` |
 | `config orientation <axis>` | Save the sensor axis pointing to the rocket nose: `+X`, `-X`, `+Y`, `-Y`, `+Z` or `-Z` |
 | `config machine …` | Normal or bistage flight machine; see [State machines](STATE_MACHINES.md#machine-selection) |
-| `config airbrakes [on\|off]` | Airbrake enable; see [Airbrakes](AIRBRAKES.md) |
-| `config reset` | Factory reset: clears rules, draft, servo end points, orientation, the machine selection (back to normal) and the airbrake enable (back to off). Keeps recorded flights and the IMU calibration |
+| `config surfaces [on\|off]` | Control surface enable; see [Control surfaces](CONTROL_SURFACES.md) |
+| `config reset` | Factory reset: clears rules, draft, servo end points, orientation, the machine selection (back to normal) and the control surface enable (back to off). Keeps recorded flights and the IMU calibration |
 
 The orientation has no default: physical preflight reports `ORIENTATION_NOT_READY` until an axis
 is saved explicitly, even `+X`. Its meaning is defined in
 [Navigation](NAVIGATION.md#calibration-and-mounting). Reset replies `reset`, `persisted` and
 `verified` only after the erase has been read back.
 
-## Airbrakes
+## Control surfaces
 
 The configuration also holds one continuous AND gate and the set of servo channels reserved for
-airbrakes. Reserved channels cannot be used by ordinary rules. A configuration with only
-airbrakes is valid. Airbrake channels need distinct calibrated closed and open positions in every
-mode, including virtual simulation. Everything else is in [Airbrakes](AIRBRAKES.md).
+control surfaces. Reserved channels cannot be used by ordinary rules. A configuration with only
+control surfaces is valid. Control surface channels need distinct calibrated closed and open positions in every
+mode, including virtual simulation. Everything else is in [Control surfaces](CONTROL_SURFACES.md).

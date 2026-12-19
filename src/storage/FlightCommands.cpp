@@ -127,7 +127,7 @@ bool FlightCommands::dispatch(const char *command, const char *arguments, bool h
       if (!calibration_.available) data.add("null");
       else {
         const auto &c=calibration_;
-        data.add(R"({"airbrake_law_version":%lu,"airbrakes_enabled":%s,)",(unsigned long)c.airbrakeLawVersion,c.airbrakesEnabled ? "true" : "false");
+        data.add(R"({"surface_law_version":%lu,"surfaces_enabled":%s,)",(unsigned long)c.surfaceLawVersion,c.surfacesEnabled ? "true" : "false");
         data.add("\"gyro_calibrated\":%s,\"sensor_axes\":%s",c.gyroCalibrated ? "true" : "false",c.sensorAxes ? "true" : "false");
         data.number("reference_altitude_m",c.referenceAltitude);
         data.add(",\"bistage\":%s",c.machine.bistage ? "true" : "false"); data.number("minimum_coast_velocity",c.machine.minimumCoastVelocity);

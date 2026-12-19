@@ -26,12 +26,12 @@ def literal_keys():
 
 def table_keys():
     """English texts kept in tables and translated with t(value) when shown."""
-    from perpetual_app import airbrakes,imu_calibration_page,sensor_details,controller,dashboard_page
-    keys={text for _,text in airbrakes.REASONS}
+    from perpetual_app import surfaces,imu_calibration_page,sensor_details,controller,dashboard_page
+    keys={text for _,text in surfaces.REASONS}
     keys|=set(controller.REASONS.values())|set(dashboard_page.CONFIG_ERRORS.values()) # Dashboard checklist.
     keys|=set(imu_calibration_page.STATES.values())|set(imu_calibration_page.CAUSES.values())|{'Not read'}
     keys|={title for _,title,*_ in sensor_details.SensorDetails.channels}
-    keys|={'Control enabled','Control not active'} # Airbrake phase names from flight_data, drawn by flight_plot.
+    keys|={'Control enabled','Control not active'} # Control surface phase names from flight_data, drawn by flight_plot.
     return keys
 
 

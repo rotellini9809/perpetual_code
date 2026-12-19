@@ -10,7 +10,7 @@ import zlib
 MAGIC, VERSION, BODY_BYTES = 0x4B425350, 4, 1792
 PAYLOAD_OFFSET, CRC_OFFSET = 64, 1788
 MAX_FRAMES = (CRC_OFFSET - PAYLOAD_OFFSET) // 15
-FRAME, BARO, STATUS, BATTERY, AIRBRAKE, GAP, TIME = range(1, 8)
+FRAME, BARO, STATUS, BATTERY, SURFACE, GAP, TIME = range(1, 8)
 EST_PRESENT, HISTORY, IMU_INVALID = 1, 2, 4
 DELIBERATE = 1
 DT_FROM_TIME = 0xFFFF
@@ -21,7 +21,7 @@ CSV_FIELDS = ['t_us', 'imu_seq', 'pad_history', 'gap_before',
               'raw_ax', 'raw_ay', 'raw_az', 'raw_gx', 'raw_gy', 'raw_gz',
               'accelX', 'accelY', 'accelZ', 'gyroX', 'gyroY', 'gyroZ', 'pressure', 'temp',
               'z_est', 'vz_est', 'az_est', 'roll', 'pitch', 'yaw', 'state', 'abort_reason', 'battery_v',
-              *[f'airbrake_{i}_pct' for i in range(1, 5)], 'airbrake_flags', 'airbrake_failed_conditions', 'airbrake_channel_mask']
+              *[f'surface_{i}_pct' for i in range(1, 5)], 'surface_flags', 'surface_failed_conditions', 'surface_channel_mask']
 
 
 class LogError(ValueError):
@@ -99,10 +99,10 @@ def decode_block(body):
         elif kind == BATTERY:
             if flag: raise LogError('Invalid BATTERY flags')
             state = dict(state, battery=take('<H')[0])
-        elif kind == AIRBRAKE:
-            if flag: raise LogError('Invalid AIRBRAKE flags')
+        elif kind == SURFACE:
+            if flag: raise LogError('Invalid CONTROL SURFACE flags')
             flags, failed, mask = take('<HBB')
-            if mask > 15 or flags & ~511: raise LogError('Invalid AIRBRAKE values')
+            if mask > 15 or flags & ~511: raise LogError('Invalid CONTROL SURFACE values')
             openings = [0xFFFF] * 4
             for i in range(4):
                 if mask & (1 << i): openings[i] = take('<H')[0]

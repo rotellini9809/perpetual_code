@@ -163,7 +163,7 @@ def check_dialogs(app,wait):
 
 
 def check_config_transactions(app,wait):
-    """Native firmware configuration transactions, conflicts and invisible airbrake settings."""
+    """Native firmware configuration transactions, conflicts and invisible control surface settings."""
     backend=Native(); backend.state='connected'
     try:
         base,meta,view=read_plan(backend)
@@ -202,12 +202,12 @@ def check_config_transactions(app,wait):
         raises(RuntimeError,lambda:stage_plan(Foreign(),current,current.clone()))
         assert 'config discard' not in backend.commands[start:] and backend.request('config draft')['available']
         backend.request('config discard')
-        # Invisible airbrake settings survive an ordinary app configuration edit.
+        # Invisible control surface settings survive an ordinary app configuration edit.
         air=current.clone(); air.servos[2]=dict(calibrated=True,initial_us=1100,final_us=1900)
-        air.airbrakes=dict(channel_mask=4,conditions=[dict(type='phase',phase='68'),dict(type='since_rule_ms',reference=20,elapsed_ms=0)])
+        air.surfaces=dict(channel_mask=4,conditions=[dict(type='phase',phase='68'),dict(type='since_rule_ms',reference=20,elapsed_ms=0)])
         stage_plan(backend,current,air); backend.request('config apply')
         frozen,_,_=read_plan(backend); assert frozen==air
         edited=frozen.clone(); edited.rules[0]['name']='Another edit'
         stage_plan(backend,frozen,edited); backend.request('config apply')
-        assert read_plan(backend)[0].airbrakes==air.airbrakes
+        assert read_plan(backend)[0].surfaces==air.surfaces
     finally: backend.close()

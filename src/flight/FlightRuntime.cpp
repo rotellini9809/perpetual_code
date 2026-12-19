@@ -27,7 +27,7 @@ const char *FlightRuntime::begin(sensors::SensorSource &source, float referenceA
   stateMachine_=config_.stateMachine(); abortReason_=recovery::AbortReason::None; coastVelocityMedian_=tiltRadians_=0;
   if (!pipeline_.begin(source, calibration, referenceAltitude, nominalHz,stateMachine_)) return "INITIALIZATION_FAILED";
   if (const char *error = run_.begin(RunMode::Sensors, config_)) { pipeline_.end(); return error; }
-  airbrakes_.begin(config_.airbrakesEnabled() ? config_.applied()->airbrakes.channelMask : 0);
+  surfaces_.begin(config_.surfacesEnabled() ? config_.applied()->surfaces.channelMask : 0);
   recordingRequested_ = recordBytes != 0; savedSamples_ = droppedSamples_ = 0; samplesFull_ = false; lastBaroSequence_ = 0;
   boostReached_ = processingFailed_ = landed_ = startsClosed_ = false; sensorMode_ = sensorMode; outputMode_ = outputMode;
   recordingSequence_ = 0; recordingError_ = storage::RecorderError::None;
@@ -38,7 +38,7 @@ const char *FlightRuntime::begin(sensors::SensorSource &source, float referenceA
     storage::FlightCalibration snapshot;
     snapshot.available=true; snapshot.sensorAxes=source.convention()==sensors::FrameConvention::SensorAxes;
     snapshot.gyroCalibrated=sensorMode==storage::SensorMode::Hardware && calibration.configured;
-    snapshot.machine=stateMachine_; snapshot.airbrakeLawVersion=control::AirbrakeLawVersion; snapshot.airbrakesEnabled=config_.airbrakesEnabled();
+    snapshot.machine=stateMachine_; snapshot.surfaceLawVersion=control::SurfaceLawVersion; snapshot.surfacesEnabled=config_.surfacesEnabled();
     snapshot.referenceAltitude=referenceAltitude; snapshot.upAxis=uint8_t(calibration.upAxis);
     snapshot.accelCalibrationRevision=calibration.accelCalibrationRevision;
     for (unsigned i=0;i<3;++i) { snapshot.gyroBias[i]=calibration.gyroBias[i]; snapshot.accelBias[i]=calibration.accelBias[i]; snapshot.accelScale[i]=calibration.accelScale[i]; }
@@ -56,14 +56,14 @@ const char *FlightRuntime::begin(sensors::SensorSource &source, float referenceA
   source_ = &source; runIdentity_ = run_.identity(); started_ = true; maxComputeUs_ = 0;
   if (preparing_) return nullptr; // No source epoch or physical outputs before storage acknowledgment.
   if (outputMode_ == storage::OutputMode::Physical) {
-    if (const auto error = outputs_->begin(*config_.applied(),runIdentity_,sensorMode==storage::SensorMode::Hardware,config_.airbrakesEnabled())) { stop(); return error; }
+    if (const auto error = outputs_->begin(*config_.applied(),runIdentity_,sensorMode==storage::SensorMode::Hardware,config_.surfacesEnabled())) { stop(); return error; }
   }
-  if (airbrakes_.status().channelMask) lastAirbrakeUpdateUs_=clock_ ? clock_() : 0;
+  if (surfaces_.status().channelMask) lastSurfaceUpdateUs_=clock_ ? clock_() : 0;
   return nullptr;
 }
 RuntimeStatus FlightRuntime::status() const {
   const auto &progress = run_.progress(RunMode::Sensors);
-  RuntimeStatus status; status.airbrakes=airbrakes_.status(); status.active = active(); status.timingValid = clock_ != nullptr;
+  RuntimeStatus status; status.surfaces=surfaces_.status(); status.active = active(); status.timingValid = clock_ != nullptr;
   status.bistage=stateMachine_.bistage; status.abortReason=abortReason_; status.coastVelocityMedian=coastVelocityMedian_; status.tiltRadians=tiltRadians_;
   status.outputMode = outputMode_;
   status.outputsActive = outputMode_ == storage::OutputMode::Physical && outputs_ && outputs_->owner() == runIdentity_ && outputs_->active();
@@ -95,11 +95,11 @@ void FlightRuntime::refreshRecordingStatus(RuntimeStatus &status) const {
       status.recordingError = recorder_->error();
   }
 }
-bool FlightRuntime::applyAirbrakes() {
-  if (!airbrakes_.status().channelMask || outputMode_!=storage::OutputMode::Physical) return true;
-  if (outputs_->airbrakes(runIdentity_,airbrakes_.commands())) return true;
-  airbrakes_.close(control::OutputFault);
-  outputs_->airbrakes(runIdentity_,airbrakes_.commands()); // Best effort close after a rejected write.
+bool FlightRuntime::applySurfaces() {
+  if (!surfaces_.status().channelMask || outputMode_!=storage::OutputMode::Physical) return true;
+  if (outputs_->surfaces(runIdentity_,surfaces_.commands())) return true;
+  surfaces_.close(control::OutputFault);
+  outputs_->surfaces(runIdentity_,surfaces_.commands()); // Best effort close after a rejected write.
   return false;
 }
 void FlightRuntime::recordingFault(storage::RecorderError error) {
@@ -110,7 +110,7 @@ void FlightRuntime::recordingFault(storage::RecorderError error) {
 unsigned FlightRuntime::stop(storage::RecordingEnd reason) {
   const bool owned = active();
   if (preparing_ && owned) recorder_->abort();
-  airbrakes_.close(uint16_t(airbrakes_.status().flags & ~(control::Configured|control::Enabled)));
+  surfaces_.close(uint16_t(surfaces_.status().flags & ~(control::Configured|control::Enabled)));
   unsigned outputPending=0;
   if (outputMode_ == storage::OutputMode::Physical && outputs_ && outputs_->owner() == runIdentity_) {
     recovery::VirtualStart starts[recovery::MaxAssignments];
@@ -157,7 +157,7 @@ void FlightRuntime::save(const sensors::Reading &input, const FrameResult &resul
   storage::FlightSample sample; sample.timeUs = input.timeUs; sample.imuSequence = uint32_t(input.imuSequence);
   sample.imuValid = input.imuValid;
   sample.phase = result.navigation.phase; sample.abortReason=result.navigation.abortReason;
-  sample.airbrakes=airbrakes_.status();
+  sample.surfaces=surfaces_.status();
   if (battery_) sample.batteryMv = battery_->millivolts();
   for (unsigned i = 0; i < 3; ++i) {
     sample.values[storage::FlightSample::AccelX+i] = input.imuValid ? input.accelMps2[i] : std::numeric_limits<float>::quiet_NaN();
@@ -200,12 +200,12 @@ PollResult FlightRuntime::poll(FrameResult &result) {
     }
     preparing_=false; recordingSequence_=recorder_->current()->sequence;
     if (outputMode_==storage::OutputMode::Physical) {
-      if (const auto error=outputs_->begin(*config_.applied(),runIdentity_,sensorMode_==storage::SensorMode::Hardware,config_.airbrakesEnabled())) {
+      if (const auto error=outputs_->begin(*config_.applied(),runIdentity_,sensorMode_==storage::SensorMode::Hardware,config_.surfacesEnabled())) {
         stop(); polled.error=error; return polled;
       }
     }
     source_->start();
-    if (airbrakes_.status().channelMask) lastAirbrakeUpdateUs_=clock_ ? clock_() : 0;
+    if (surfaces_.status().channelMask) lastSurfaceUpdateUs_=clock_ ? clock_() : 0;
     return polled;
   }
   if (outputMode_ == storage::OutputMode::Physical) {
@@ -214,12 +214,12 @@ PollResult FlightRuntime::poll(FrameResult &result) {
       run_.closeStarts(); startsClosed_=true;
     }
     // Holding PWM is not an unfinished action. Finish pulses before normal landing
-    // closure; stop/disarm closes airbrakes and releases ordinary flight servos.
+    // closure; stop/disarm closes control surfaces and releases ordinary flight servos.
     if (startsClosed_ && !outputs_->pulsing()) { stop(storage::RecordingEnd::Completed); return polled; }
   }
-  if (clock_ && airbrakes_.status().channelMask && uint32_t(clock_()-lastAirbrakeUpdateUs_)>AirbrakeStaleUs && !(airbrakes_.status().flags & control::StaleEstimate)) {
-    airbrakes_.close(control::StaleEstimate);
-    if (!applyAirbrakes()) { processingFailed_=true; stop(); polled.error="OUTPUT_ERROR"; return polled; }
+  if (clock_ && surfaces_.status().channelMask && uint32_t(clock_()-lastSurfaceUpdateUs_)>SurfaceStaleUs && !(surfaces_.status().flags & control::StaleEstimate)) {
+    surfaces_.close(control::StaleEstimate);
+    if (!applySurfaces()) { processingFailed_=true; stop(); polled.error="OUTPUT_ERROR"; return polled; }
   }
   sensors::Reading input;
   if (!source_->poll(input)) return polled;
@@ -252,9 +252,9 @@ const char *FlightRuntime::process(const sensors::Reading &input, FrameResult &r
     outputs_->poll(!stateMachine_.bistage || (result.navigation.valid && result.navigation.startsAllowed));
     result.events.startCount=outputs_->drain(result.events.starts.data(),result.events.starts.size());
   }
-  airbrakes_.update(result.navigation,run_.airbrakeConditions(timeMs,result.navigation.ruleSnapshot()));
-  if (airbrakes_.status().channelMask) lastAirbrakeUpdateUs_=clock_ ? clock_() : 0;
-  if (!applyAirbrakes()) { result.timeMs=timeMs; save(input,result); processingFailed_=true; stop(); return "OUTPUT_ERROR"; }
+  surfaces_.update(result.navigation,run_.surfaceConditions(timeMs,result.navigation.ruleSnapshot()));
+  if (surfaces_.status().channelMask) lastSurfaceUpdateUs_=clock_ ? clock_() : 0;
+  if (!applySurfaces()) { result.timeMs=timeMs; save(input,result); processingFailed_=true; stop(); return "OUTPUT_ERROR"; }
   const auto computeEnd = clock_ ? clock_() : 0;
   result.computeUs = uint32_t(computeEnd - computeStart);
   if (result.computeUs > maxComputeUs_) maxComputeUs_ = result.computeUs;

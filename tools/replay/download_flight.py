@@ -61,13 +61,13 @@ def configuration(payload):
             rule['outputs'].append(dict(kind='pyro' if kind == 0 else 'servo', channel=channel, delay_ms=delay))
         result['rules'].append(rule)
     channels,conditions=read('BB')
-    if channels>15 or conditions>8 or (channels and not conditions): raise ValueError('Invalid airbrake rule')
+    if channels>15 or conditions>8 or (channels and not conditions): raise ValueError('Invalid control surface rule')
     air=dict(channel_mask=channels,logic='and',conditions=[])
     for _ in range(conditions):
         kind,comparison,phases,value,upper,elapsed,reference=read('BBBffII')
         air['conditions'].append(dict(kind=kind,comparison=comparison,phase_mask=phases,value=value if math.isfinite(value) else None,
                                       upper=upper if math.isfinite(upper) else None,elapsed_ms=elapsed,reference=reference))
-    result['airbrakes']=air
+    result['surfaces']=air
     if offset != len(payload):
         raise ValueError('Extra bytes in configuration snapshot')
     return result

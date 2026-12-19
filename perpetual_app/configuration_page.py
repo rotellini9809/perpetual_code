@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt,QItemSelection,QItemSelectionModel
 from PySide6.QtWidgets import QWidget,QFrame,QVBoxLayout,QHBoxLayout,QTabWidget,QTreeWidget,QTreeWidgetItem,QHeaderView,QMessageBox
 from .configuration import condition_text,rule_label,next_rule_id
 from .dialogs import RuleDialog,ChannelDialog
-from .airbrake_dialog import AirbrakeDialog
+from .surface_dialog import SurfaceDialog
 from .imu_calibration_page import ImuCalibrationPage
 from .widgets import label,button,card,row,table,fill_table
 from .i18n import t
@@ -78,8 +78,8 @@ class ConfigurationPage(QWidget):
         self.rules_tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); self.rules_tree.itemDoubleClicked.connect(lambda *_:self.edit_rule())
         rule_box.addWidget(self.rules_tree)
         self.add_rule_button=button(t('+ New rule'),self.add_rule,'primary'); self.edit_rule_button=button(t('Edit'),self.edit_rule); self.remove_rule_button=button(t('Remove'),self.remove_rule)
-        self.airbrake_button=button(t('Configure airbrakes'),self.edit_airbrakes); self.airbrake_button.hide()
-        rule_box.addLayout(row(self.add_rule_button,self.airbrake_button,self.edit_rule_button,self.remove_rule_button,None))
+        self.surface_button=button(t('Configure control surfaces'),self.edit_surfaces); self.surface_button.hide()
+        rule_box.addLayout(row(self.add_rule_button,self.surface_button,self.edit_rule_button,self.remove_rule_button,None))
         tabs.addTab(rules,t('Rules')); tabs.addTab(channels,t('Channels')); tabs.setCurrentIndex(0)
         self.imu_page=ImuCalibrationPage(controller); tabs.addTab(self.imu_page,t('IMU calibration'))
         self.attach_footer(box)
@@ -100,10 +100,10 @@ class ConfigurationPage(QWidget):
         self.discard_button.setEnabled(not state.foreground)
         self.reload_config.setEnabled(state.connected and not state.foreground)
         editable=state.editable
-        for control in (*self.channel_buttons,self.add_rule_button,self.edit_rule_button,self.remove_rule_button,self.airbrake_button): control.setEnabled(editable)
-        self.airbrake_button.setVisible(state.connected and state.airbrakes.get('enabled',False))
+        for control in (*self.channel_buttons,self.add_rule_button,self.edit_rule_button,self.remove_rule_button,self.surface_button): control.setEnabled(editable)
+        self.surface_button.setVisible(state.connected and state.surfaces.get('enabled',False))
         plan=state.local
-        missing=[f'SERVO {i+1}' for i,servo in enumerate(plan.servos) if (plan.assigned('servo',i+1) or plan.airbrake_channel(i+1)) and not servo['calibrated']] if plan else []
+        missing=[f'SERVO {i+1}' for i,servo in enumerate(plan.servos) if (plan.assigned('servo',i+1) or plan.surface_channel(i+1)) and not servo['calibrated']] if plan else []
         self.servo_notice.setText(t('{servos}: positions to configure in Channels. Rules can be saved; real arming requires the servos to be configured.',servos=', '.join(missing)))
         self.servo_notice.setVisible(bool(missing))
         pulse=state.capabilities.get('pyro_pulse_ms',1000)
@@ -117,15 +117,15 @@ class ConfigurationPage(QWidget):
                 if kind=='pyro': text=t('Fixed pulse {pulse} ms · firmware',pulse=value)
                 elif value['calibrated']: text=f'{value["initial_us"]} → {value["final_us"]} PWM'
                 else: text=t('Initial and final positions to define')
-                air=kind=='servo' and plan.airbrake_channel(i+1)
+                air=kind=='servo' and plan.surface_channel(i+1)
                 if air and value['calibrated']: text=t('Closed 0%: {initial} / Open 100%: {final}',initial=value['initial_us'],final=value['final_us'])
                 channel_status=t('To configure') if kind=='servo' and (rule or air) and not value['calibrated'] else t('Assigned') if rule or air else t('Free')
-                rows.append((f'{kind.upper()} {i+1}',text,t('Airbrakes') if air else rule_label(plan.rules,rule['id']) if rule else '—',channel_status))
+                rows.append((f'{kind.upper()} {i+1}',text,t('Control surfaces') if air else rule_label(plan.rules,rule['id']) if rule else '—',channel_status))
         fill_table(self.channels_table,rows)
         self.channel_buttons=[]
         for i,value in enumerate(plan.servos):
             self.channels_table.removeCellWidget(SERVO_ROW+i,3); self.channels_table.setRowHeight(SERVO_ROW+i,43)
-            if not (plan.assigned('servo',i+1) or plan.airbrake_channel(i+1)): continue
+            if not (plan.assigned('servo',i+1) or plan.surface_channel(i+1)): continue
             self.channels_table.item(SERVO_ROW+i,3).setText(''); self.channels_table.setRowHeight(SERVO_ROW+i,60)
             action=button(t('Edit') if value['calibrated'] else t('Configure'),lambda channel=i+1:self.edit_channel(channel))
             action.setEnabled(editable); action.setMinimumWidth(100); self.channel_buttons.append(action)
@@ -134,11 +134,11 @@ class ConfigurationPage(QWidget):
         expanded={self.rules_tree.topLevelItem(i).data(0,Qt.ItemDataRole.UserRole) for i in range(self.rules_tree.topLevelItemCount()) if self.rules_tree.topLevelItem(i).isExpanded()}
         selected=self.selected_rule()
         self.rules_tree.clear()
-        if plan.airbrakes['channel_mask'] or plan.airbrakes['conditions']:
-            names=', '.join(f'SERVO {i}' for i in range(1,5) if plan.airbrake_channel(i)) or t('No channel')
-            item=QTreeWidgetItem([t('Airbrakes'), t('Continuous AND control · {channels}',channels=names)]); item.setData(0,Qt.ItemDataRole.UserRole,'airbrakes')
+        if plan.surfaces['channel_mask'] or plan.surfaces['conditions']:
+            names=', '.join(f'SERVO {i}' for i in range(1,5) if plan.surface_channel(i)) or t('No channel')
+            item=QTreeWidgetItem([t('Control surfaces'), t('Continuous AND control · {channels}',channels=names)]); item.setData(0,Qt.ItemDataRole.UserRole,'surfaces')
             self.rules_tree.addTopLevelItem(item)
-            for condition in plan.airbrakes['conditions']: QTreeWidgetItem(item,[t('Condition · AND'),condition_text(condition,plan.rules)])
+            for condition in plan.surfaces['conditions']: QTreeWidgetItem(item,[t('Condition · AND'),condition_text(condition,plan.rules)])
             item.setExpanded(True)
         for rule in plan.rules:
             item=QTreeWidgetItem([rule_label(plan.rules,rule['id']),t('Delay {delay} ms · {count} outputs',delay=rule['delay_ms'],count=len(rule['outputs']))])
@@ -150,12 +150,12 @@ class ConfigurationPage(QWidget):
             item=self.rules_tree.topLevelItem(i)
             if item.data(0,Qt.ItemDataRole.UserRole)==selected: self.rules_tree.setCurrentItem(item); break
 
-    def edit_airbrakes(self):
+    def edit_surfaces(self):
         state=self.controller.state
         if not state.editable or state.local is None: return
-        dialog=AirbrakeDialog(self,state.local,bistage=state.machine.get('bistage',False))
+        dialog=SurfaceDialog(self,state.local,bistage=state.machine.get('bistage',False))
         if dialog.exec():
-            plan=state.local.clone(); plan.airbrakes=dialog.rule; self.controller.edit_plan(plan)
+            plan=state.local.clone(); plan.surfaces=dialog.rule; self.controller.edit_plan(plan)
 
     def show_servo(self,channel,edit=False):
         self.tabs.setCurrentIndex(1) # Channels tab.
@@ -172,7 +172,7 @@ class ConfigurationPage(QWidget):
                 t('Fixed {pulse} ms pulse, not repeated. No per-channel settings are needed.',pulse=state.capabilities.get('pyro_pulse_ms',1000)))
             return
         value=state.local.servos[index]
-        dialog=ChannelDialog(self,kind,index+1,value,state.capabilities,self.controller,airbrake=state.local.airbrake_channel(index+1))
+        dialog=ChannelDialog(self,kind,index+1,value,state.capabilities,self.controller,surface=state.local.surface_channel(index+1))
         if dialog.exec(): self.controller.save_servo(index+1,dialog.result_value()) # Saved to the board at once.
 
     def selected_rule(self):
@@ -190,7 +190,7 @@ class ConfigurationPage(QWidget):
     def edit_rule(self):
         state=self.controller.state; identity=self.selected_rule()
         if not state.editable or not identity: return
-        if identity=='airbrakes': self.edit_airbrakes(); return
+        if identity=='surfaces': self.edit_surfaces(); return
         rule=next(r for r in state.local.rules if r['id']==identity)
         dialog=RuleDialog(self,rule,state.local.rules,bistage=state.machine.get('bistage',False))
         if dialog.exec():
@@ -200,7 +200,7 @@ class ConfigurationPage(QWidget):
         state=self.controller.state; identity=self.selected_rule()
         if not state.editable or not identity: return
         plan=state.local.clone()
-        if identity=='airbrakes': plan.airbrakes=dict(channel_mask=0,conditions=[])
+        if identity=='surfaces': plan.surfaces=dict(channel_mask=0,conditions=[])
         else: plan.rules=[r for r in plan.rules if r['id']!=identity]
         self.controller.edit_plan(plan)
 

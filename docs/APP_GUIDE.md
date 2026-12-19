@@ -50,7 +50,7 @@ you can jump straight to the step you need.
 | **Configuration** | Recovery rules, output channels and IMU calibration |
 | **Test and simulation** | Fly a simulated flight on the board to test your configuration |
 | **Recorded flights** | Download flights from the board and look at the plots |
-| **Settings** | Board orientation, flight mode, airbrakes, Bluetooth name, language, reset and memory format |
+| **Settings** | Board orientation, flight mode, control surfaces, Bluetooth name, language, reset and memory format |
 | **Console** | Send commands by hand and read the board's raw replies |
 
 Messages and errors appear in a line at the bottom of the window.
@@ -78,11 +78,12 @@ flight goes to **ABORT**: no new outputs are started.
   <img src="images/app/settings-state-machine.png" alt="State machine card" width="700">
 </p>
 
-**Airbrakes.** Leave this off unless your firmware includes an airbrake control law. Enabling it
-alone does not open anything: the default law keeps the airbrakes closed.
+**Control surfaces.** Servo-driven surfaces moved continuously during flight: airbrakes, flaps,
+canards or movable fins. Leave this off unless your firmware includes a control law for them.
+Enabling it alone does not move anything: the default law keeps them at their 0% rest position.
 
 <p align="center">
-  <img src="images/app/settings-airbrakes.png" alt="Airbrakes card" width="700">
+  <img src="images/app/settings-surfaces.png" alt="Control surfaces card" width="700">
 </p>
 
 **Bluetooth name.** If your team has several boards, give each one a short suffix (up to 4 letters,
