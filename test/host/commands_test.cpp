@@ -782,7 +782,7 @@ void run() {
   bt.reset();
   has(send(usb,"sim stop"),"\"ok\":true"); assert(!sim.active()); // Explicit takeover.
   has(send(bt,"control status"),"\"owner\":\"none\"");
-  has(send(bt,"bluetooth status"),"NOT_INITIALIZED");
+  has(send(bt,"bluetooth status"),"NOT_INITIALIZED"); has(send(bt,"bluetooth status"),"\"mtu\":null");
   has(send(bt,"bluetooth status extra"),"INVALID_ARGUMENT");
   has(send(bt,"control status extra"),"INVALID_ARGUMENT");
   // A slow radio reply neither overwrites its own response nor blocks USB.

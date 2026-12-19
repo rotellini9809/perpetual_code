@@ -8,6 +8,8 @@ namespace bluetooth {
 // A module answering at 230400 baud is only queried at startup. Only a module that answers at the
 // factory 9600 baud instead is configured (baud, names, single-link mode, notifications), at most
 // once per power-up, then restarted and checked like any other module.
+// Every startup also checks the SPP packet size (AT+MTU) and, with no radio link, sets the "compatible"
+// one (MTU1) once per power-up: with the factory MTU0 several PC adapters lost replies and links.
 class Jdy34Link {
 public:
   static constexpr uint32_t UartBaud = 230400, FactoryBaud = 9600;
@@ -28,6 +30,7 @@ public:
   uint32_t uartBaud() const { return uartBaud_; } // MAIN reconfigures its UART when this changes.
   const char *name() const { return name_; } // SPP name read at startup; empty when unknown.
   bool configured() const { return configured_; } // A factory module was set up this power-up.
+  int mtu() const { return mtu_; } // SPP packet size read at startup: 0, 1, or -1 when unknown.
   // Renaming: requestName() validates and queues; MAIN calls startRename() once the reply that
   // accepted the request has been sent, because the module drops its radio link to apply it.
   const char *requestName(const char *suffix);
@@ -43,7 +46,7 @@ public:
 private:
   enum class Stage { Settle, Handshake, Version, Mode, Notifications, Name, Status, Ready, Failed,
     SetupHandshake, SetupVersion, SetupStatus, SetupName, SetupBleName, SetupMode, SetupNotifications, SetupBaud, SetupReset,
-    RenameHandshake, RenameName, RenameBleName, RenameCheckName, RenameCheckBleName, RenameReset };
+    RenameHandshake, RenameName, RenameBleName, RenameCheckName, RenameCheckBleName, RenameReset, Mtu, MtuSet };
   static constexpr uint32_t RestartSettleMs = 1500; // Module reboot after AT+RESET.
   // The module sometimes ignores a request (the first after a quiet period, or one shortly after a
   // restart). Queries are repeated: the startup handshake for about 4 s, other queries 3 times.
@@ -62,7 +65,8 @@ private:
   uint8_t connectedChannels_ = 0, knownChannels_ = 0, attempts_ = 0;
   uint32_t connects_ = 0, disconnects_ = 0, linesWithoutLink_ = 0; // Not cleared by begin().
   bool awaitingReply_ = false, replyMatched_ = false, statusAcked_ = false, discardLine_ = false;
-  bool setupTried_ = false, configured_ = false, renamePending_ = false;
+  bool setupTried_ = false, configured_ = false, renamePending_ = false, mtuSetTried_ = false;
+  int mtu_ = -1;
   const char *error_ = "STARTING";
   Stage failedAt_ = Stage::Settle; // Step that failed, kept while stage_ is Failed.
   const char *renameState_ = "None";
@@ -72,6 +76,7 @@ private:
   void wait(uint32_t now, uint32_t ms) { stageSinceMs_ = now; holdMs_ = ms; awaitingReply_ = false; }
   void fail(const char *error, uint32_t now);
   void connections(uint8_t mask);
+  void finishStartup() { stage_ = Stage::Ready; error_ = "None"; }
   bool advance(uint32_t now); // True: send the next request now.
   bool timedOut(uint32_t now); // True: send the next request now.
   const char *request();

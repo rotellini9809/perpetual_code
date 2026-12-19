@@ -272,7 +272,7 @@ void pollBluetooth() {
   commandStatus.bluetoothConnected = bluetoothLink.connected();
   commandStatus.bluetoothError = bluetoothLink.error();
   commandStatus.bluetoothName = bluetoothLink.name();
-  commandStatus.bluetoothRename = bluetoothLink.renameState(); commandStatus.bluetoothConfigured = bluetoothLink.configured();
+  commandStatus.bluetoothRename = bluetoothLink.renameState(); commandStatus.bluetoothConfigured = bluetoothLink.configured(); commandStatus.bluetoothMtu = bluetoothLink.mtu();
   commandStatus.bluetoothStage = bluetoothLink.stageName();
   commandStatus.bluetoothConnects = bluetoothLink.connects(); commandStatus.bluetoothDisconnects = bluetoothLink.disconnects();
   commandStatus.bluetoothLinesWithoutLink = bluetoothLink.linesWithoutLink();

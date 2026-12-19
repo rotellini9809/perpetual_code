@@ -61,6 +61,7 @@ public:
     const char *bluetoothName = ""; // Module SPP name read at startup; BLE adds "_BLE".
     const char *bluetoothRename = "None"; // None, PENDING, ACTIVE, OK or the failure code.
     bool bluetoothConfigured = false; // A factory module was set up during this power-up.
+    int bluetoothMtu = -1; // Module SPP packet size read at startup (0 or 1); -1 unknown.
     const char *bluetoothStage = ""; // Startup step, or the step that failed.
     BoardDiagnostics *diagnostics = nullptr; // `diag`; refreshed on request.
   };

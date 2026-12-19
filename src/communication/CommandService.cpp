@@ -91,6 +91,7 @@ __attribute__((noinline)) bool CommandService::localReply(const char *command, c
     data.add(",\"ready\":%s,\"connected\":%s,\"error\":\"%s\",\"baud\":%lu,\"uart_rx_overflows\":%lu",
              status.bluetoothReady ? "true" : "false", status.bluetoothConnected ? "true" : "false", status.bluetoothError, static_cast<unsigned long>(status.bluetoothBaud),static_cast<unsigned long>(status.bluetoothRxOverflows));
     data.add(",\"name\":\"%s\",\"rename\":\"%s\",\"configured\":%s,\"stage\":\"%s\"",status.bluetoothName,status.bluetoothRename,status.bluetoothConfigured ? "true" : "false",status.bluetoothStage);
+    if (status.bluetoothMtu == 0 || status.bluetoothMtu == 1) data.add(",\"mtu\":%d",status.bluetoothMtu); else data.add(",\"mtu\":null");
     const auto u = [](uint32_t value) { return static_cast<unsigned long>(value); };
     data.add(",\"radio_connects\":%lu,\"radio_disconnects\":%lu,\"session_resets\":%lu,\"lines_without_link\":%lu,\"lines_while_replying\":%lu",
              u(status.bluetoothConnects),u(status.bluetoothDisconnects),u(status.bluetoothSessionResets),u(status.bluetoothLinesWithoutLink),u(status.bluetoothLinesWhileReplying));

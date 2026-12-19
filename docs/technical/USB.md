@@ -202,7 +202,8 @@ prepares any missing assigned servo itself.
 
 `bluetooth status` returns `ready`, `connected`, `error`, the UART `baud`, the MCU's
 `uart_rx_overflows` count, the module `name`, the last `rename` result, `configured` (a factory
-module was set up at this boot) and `stage` (the current or failed startup step). It also works
+module was set up at this boot), `mtu` (the module's SPP packet size read at boot: `0`, `1`, or
+`null` when unknown) and `stage` (the current or failed startup step). It also works
 over USB when the radio failed to start.
 
 Link diagnostics, counted since power-up, help locate a weak Bluetooth link:
@@ -222,7 +223,12 @@ notifications, name and connection state. A module answering at 230400 is never 
 factory module answering at 9600 with no active link is set up once (names `Perpetual` /
 `Perpetual_BLE`, `BTMODE1`, `ENLOG1`, `BAUDA`), restarted and checked. Queries that the module
 ignores are repeated (the first `AT` for about 4 s, others three times); writes and resets are
-sent once. If the module is incompatible, Bluetooth stays unavailable while USB and the flight
+sent once. Every boot then reads the SPP packet size (`AT+MTU`). With the factory `MTU0` several PC
+adapters (MediaTek, Intel) lost replies and dropped the link; `MTU1` ("compatible") fixed it at
+about one third less throughput (bench, December 2026: 3.2 instead of 4.7 KB/s, `status` in 180
+instead of 120 ms). So a module at `MTU0` with no active link gets `AT+MTU1` once per power-up,
+read back, without a restart; it applies from the next connection. A module that rejects or
+ignores `AT+MTU` still starts, with `mtu` unknown. If the module is incompatible, Bluetooth stays unavailable while USB and the flight
 loop continue. A module restart notification (`+START=OK`) repeats the startup.
 
 `bluetooth name <suffix|default>` renames the module to `Perpetual-<suffix>` (1 to 4 letters,
