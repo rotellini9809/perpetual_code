@@ -27,6 +27,7 @@ compute the reference pressure altitude, then sent before the live samples.
 Outputs stay VIRTUAL on the board: Simulink simulates the pyros and surfaces.
 """
 import argparse
+import collections
 import csv
 import importlib.util
 import json
@@ -205,7 +206,9 @@ def load_plan(client, args):
         raise
     if not client.request('config surfaces').get('enabled'):
         client.request('config surfaces on', timeout=30)
-    print(f'HIL plan applied: drogue pyro {args.drogue_pyro} at apogee, main pyro {args.main_pyro} '
+    # Single-stage rocket: the bistage machine would ABORT in COAST above 40 degrees of tilt.
+    client.request('config machine normal', timeout=30)
+    print(f'HIL plan applied: normal state machine, drogue pyro {args.drogue_pyro} at apogee, main pyro {args.main_pyro} '
           f'below {args.main_altitude:g} m in descent, control surface servo {args.surface_channel} in BOOST and COAST.', flush=True)
 
 
@@ -230,13 +233,77 @@ def encode_reply(response, outputs):
                        finite_or_nan(response.get('vz_est')), outputs.surface(response))
 
 
+class SampleStream:
+    """`hil sample` requests with up to `window` in flight on the client's own link and IDs.
+
+    One request at a time costs a full USB round trip per sample (about 6.4 ms on Windows, so
+    about 156 samples/s), while the board itself needs about 4.2 ms: with the next request
+    already waiting in the board's USB input buffer, 200 Hz fits. The board still handles one
+    line at a time, so replies come back in order. Samples change the board, so they are never
+    resent. The client's request() must not be used while requests are in flight: drain first.
+    """
+    def __init__(self, client, window):
+        if window < 1:
+            raise ValueError('At least one request in flight')
+        self.client, self.window = client, window
+        self.pending = collections.deque()  # (request ID, command, t_ms, send time)
+        self.buffer = bytearray()
+
+    def send(self, command, t_ms):
+        client = self.client
+        if client.request_id == 0xFFFFFFFF:
+            raise transport.ConnectionLost('Request IDs exhausted; reconnect')
+        wire = f'@{client.request_id + 1} {command}\n'.encode('ascii')
+        if len(wire) - 1 > COMMAND_LIMIT:
+            raise ValueError('Request exceeds board line limit')
+        client.request_id += 1
+        if client.link.write(wire) != len(wire):
+            raise transport.ConnectionLost('Incomplete sample write')
+        self.pending.append((client.request_id, command, t_ms, time.perf_counter()))
+
+    def full(self):
+        return len(self.pending) >= self.window
+
+    def ready(self):
+        """A reply is complete without waiting for more bytes."""
+        if not self.pending:
+            return False
+        waiting = getattr(self.client.link, 'in_waiting', 0)
+        if waiting:
+            self.buffer += self.client.link.read(waiting)
+        return b'\n' in self.buffer
+
+    def receive(self, timeout=5):
+        """(response, t_ms, round trip in us) for the oldest request in flight."""
+        request_id, command, t_ms, sent = self.pending.popleft()
+        deadline = time.monotonic() + timeout
+        while b'\n' not in self.buffer:
+            if time.monotonic() > deadline:
+                raise transport.ReplyTimeout(f'No reply to sample @{request_id}; outcome unknown', command, False)
+            link = self.client.link
+            self.buffer += link.read(max(1, getattr(link, 'in_waiting', 0)))
+        line, _, rest = bytes(self.buffer).partition(b'\n')
+        self.buffer = bytearray(rest)
+        round_trip = round((time.perf_counter() - sent) * 1e6)
+        try:
+            response = json.loads(line.decode('utf-8'))
+        except (ValueError, UnicodeError) as error:
+            raise transport.ProtocolError('Malformed JSON reply to a sample') from error
+        if not isinstance(response, dict) or response.get('id') != request_id:
+            raise transport.ProtocolError(f'Expected the reply to @{request_id}, got {line[:80]!r}')
+        if not response.get('ok'):
+            raise transport.CommandError(command, response)
+        return response, t_ms, round_trip
+
+
 class Run:
     """One Simulink run: reference settling, `hil begin`, live samples, `hil stop`."""
     FIELDS = ['t_ms', 'phase', 'imu_valid', 'baro_updated', 'z_est', 'vz_est', 'surface',
               'pyro_flags', 'surface_flags', 'triggered', 'starts', 'round_trip_us']
 
-    def __init__(self, client, args, send_reply, output):
+    def __init__(self, client, args, send_reply, output, stream=None):
         self.client, self.args, self.send_reply = client, args, send_reply
+        self.stream = stream or SampleStream(client, args.in_flight)
         self.assembler = SampleAssembler(args.rate)
         self.reply_every = reply_interval(args.rate, args.reply_rate)
         self.outputs = OutputState(args.drogue_pyro, args.main_pyro, args.surface_channel)
@@ -286,11 +353,17 @@ class Run:
             self.process(sample)
 
     def process(self, sample):
-        t_ms = sample[0]
-        command = sample_command(*sample)
-        sent = time.perf_counter()
-        response = self.client.request(command)
-        round_trip = round((time.perf_counter() - sent) * 1e6)
+        """Send one sample; handle the replies that are due, without waiting for this one."""
+        self.stream.send(sample_command(*sample), sample[0])
+        while self.stream.full() or self.stream.ready():
+            self.handle(*self.stream.receive())
+
+    def drain(self):
+        """Handle every reply still in flight: before other commands, or when Simulink pauses."""
+        while self.stream.pending:
+            self.handle(*self.stream.receive())
+
+    def handle(self, response, t_ms, round_trip):
         self.max_round_trip_us = max(self.max_round_trip_us, round_trip)
         if response.get('t_ms') != t_ms or response.get('output_mode') != 'VIRTUAL':
             raise RuntimeError('Unexpected sample time or output mode in the board reply')
@@ -324,6 +397,10 @@ class Run:
             return
         self.started = False
         try:
+            try:
+                self.drain()
+            finally:
+                self.stream.pending.clear()  # A failed drain still lets the stop go out.
             command = 'hil stop completed' if completed else 'hil stop'
             final = self.client.request(command, timeout=60)
             print(f'HIL stopped: {self.samples} samples, {self.starts} virtual starts, '
@@ -373,6 +450,8 @@ def serve(client, args):
                 datagram, _ = receiver.recvfrom(2048)
             except socket.timeout:
                 datagram = None
+                if run and run.started:
+                    run.drain()  # Simulink paused: deliver the replies still in flight now.
             now = time.monotonic()
             if datagram is not None and len(datagram) == 1:
                 if run:
@@ -422,6 +501,8 @@ def main():
     parser.add_argument('--rate', type=float, default=200, help='Simulink accelerometer/gyroscope rate, Hz')
     parser.add_argument('--reply-rate', type=float, default=100,
                         help='Replies to Simulink per second; must divide --rate (UDP Receive block rate)')
+    parser.add_argument('--in-flight', type=int, default=2,
+                        help='Samples sent before waiting for the oldest reply (1 = one at a time)')
     parser.add_argument('--settle', type=float, default=1.0, help='Seconds of PAD data averaged for the reference altitude')
     parser.add_argument('--idle-stop', type=float, default=2.0, help='Seconds without sensor packets that end a run')
     parser.add_argument('--drogue-pyro', type=int, default=1, choices=range(1, 5))
@@ -442,7 +523,19 @@ def main():
     reply_interval(args.rate, args.reply_rate)  # Reject a bad pair before connecting.
     if args.main_altitude <= 0:
         raise ValueError('--main-altitude must be positive')
-    with transport.DeviceConnection(args.port) as client:
+    if args.in_flight < 1:
+        raise ValueError('--in-flight must be at least 1')
+    # The bridge owns the port directly: DeviceConnection's worker allows one request at a time.
+    link = transport.open_serial(args.port)
+    try:
+        time.sleep(0.15)  # Same settling as DeviceConnection after DTR.
+        link.reset_input_buffer()
+        client = transport.Client(link)
+        info = client.request('info', timeout=8, retries=0)
+        if info.get('device') != 'Perpetual' or info.get('protocol_version') != transport.PROTOCOL_VERSION:
+            raise RuntimeError(f'{args.port} is not a Perpetual board with protocol {transport.PROTOCOL_VERSION}')
+        if client.request('control status').get('transport') != 'usb':
+            raise RuntimeError('Use the board USB port: closed-loop HIL needs its speed')
         if args.load_plan:
             load_plan(client, args)
         if args.record:
@@ -450,6 +543,8 @@ def main():
             if recovered.get('corrupt_flights', 0):
                 print(f'Warning: {recovered["corrupt_flights"]} corrupt flight(s) retained.', flush=True)
         serve(client, args)
+    finally:
+        link.close()
 
 
 if __name__ == '__main__':

@@ -59,17 +59,19 @@ def check_simulink_bridge_on_firmware():
     try:
         client = bridge.transport.Client(ProcessLink(process))
         args = SimpleNamespace(rate=RATE, reply_rate=100, settle=1.0, drogue_pyro=1, main_pyro=2, surface_channel=1,
-                               main_altitude=300, record=False, record_bytes=0)
+                               main_altitude=300, record=False, record_bytes=0, in_flight=2)
         # The fixture plan is replaced; loading again over the HIL plan gives the same result.
         names = lambda: [client.request(f'rule show {rule}')['name'] for rule in client.request('config show')['rule_ids']]
         assert names() and not any(name.startswith('HIL') for name in names())
+        # A bistage selection left on the board would ABORT a tilted single-stage coast.
+        assert client.request('config machine bistage 30')['bistage']
         for _ in range(2):
             with contextlib.redirect_stdout(io.StringIO()):
                 bridge.load_plan(client, args)
             assert names() == ['HIL DROGUE', 'HIL MAIN']
             surface = client.request('surface show')
             assert surface['channel_mask'] == 1 and surface['conditions'] == 1
-            assert client.request('config surfaces')['enabled']
+            assert client.request('config surfaces')['enabled'] and not client.request('config machine')['bistage']
         assert client.request(f'rule show {bridge.MAIN_RULE}')['conditions'] == 2
         assert bridge.board_not_ready(client) is None
 
@@ -78,6 +80,7 @@ def check_simulink_bridge_on_firmware():
             run = bridge.Run(client, args, replies.append, Path(folder) / 'run.csv')
             for datagram in flight_packets():
                 run.feed(*bridge.decode(datagram, SCALES))
+            run.drain()  # The bridge never sends other commands with samples in flight.
             assert bridge.board_not_ready(client) == 'a HIL run is still active'
             run.stop(completed=True)
         assert bridge.board_not_ready(client) is None

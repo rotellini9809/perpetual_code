@@ -142,6 +142,13 @@ second the bridge prints how far the last answered sample is behind the PC clock
 growing, the board or USB cannot keep up with the rate, and the board's `hil timing` shows
 where the time goes.
 
+The bridge keeps `--in-flight` samples (2) sent before it waits for the oldest reply. On Windows
+each USB request costs a fixed round trip of about 3 ms on top of transfer and compute: one at
+a time, a `hil sample` takes about 6.4 ms, about 155 samples/s, too slow for 200 Hz. With the
+next sample already queued on the board, the board works while the reply travels, and the
+bridge reaches about 220 samples/s. The board still answers one line at a time, in order;
+the round trip in the CSV then includes the time a sample waits behind the previous one.
+
 ## Autonomous onboard profile
 
 ```powershell

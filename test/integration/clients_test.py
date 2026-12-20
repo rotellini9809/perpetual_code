@@ -652,13 +652,30 @@ def check_simulink_bridge():
                 if self.hil is None: raise CommandError(command, {'ok': False, 'code': 'BUSY'})
                 return self.hil
             if command.startswith('hil begin'): return {'output_mode': 'VIRTUAL', 'frame': 'logged_body'}
-            if command.startswith('hil stop'): return {'cancelled_pending': 0, 'max_compute_us': 90}
+            if command.startswith('hil stop'):
+                assert not self.link.held, 'hil stop sent with samples in flight'
+                return {'cancelled_pending': 0, 'max_compute_us': 90}
+            raise AssertionError(f'Unexpected request {command}')
+        def sample(self, command):
+            self.commands.append(command)
             t_ms = int(command.split()[2])
             # The drogue fires at 5 ms, a sample with no reply to Simulink at 100 Hz.
             return dict(t_ms=t_ms, output_mode='VIRTUAL', phase=0, imu_valid=True, baro_updated=False, z_est=0.0,
                         vz_est=0.0, surface_flags=0, surfaces=[65535]*4, triggered=[],
                         starts=[[1, 'pyro', 1, 5]] if t_ms == 5 else [])
+    class Link:
+        """Replies only when read, never early: only a full window makes the bridge wait."""
+        def __init__(self, board): self.board, self.held, self.most = board, [], 0
+        in_waiting = 0
+        def write(self, data):
+            request_id, command = data.decode('ascii').rstrip('\n').split(' ', 1)
+            reply = dict(self.board.sample(command), id=int(request_id[1:]), ok=True)
+            self.held.append(json.dumps(reply).encode() + b'\n'); self.most = max(self.most, len(self.held))
+            return len(data)
+        def read(self, size):
+            return self.held.pop(0) if self.held else b''
     board, replies = Board(), []
+    board.request_id, board.link = 0, Link(board)
 
     # The handshake is answered only when the board can start a run.
     assert bridge.board_not_ready(board) is None
@@ -678,7 +695,7 @@ def check_simulink_bridge():
             raise AssertionError('Reply rate that does not divide the sample rate accepted')
 
     args = SimpleNamespace(rate=200, reply_rate=100, settle=0.02, drogue_pyro=1, main_pyro=2, surface_channel=1,
-                           record=False, record_bytes=0)
+                           record=False, record_bytes=0, in_flight=2)
     with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
         run = bridge.Run(board, args, replies.append, Path(folder) / 'run.csv')
         run.feed(*bridge.decode(baro(100000), scales))
@@ -693,9 +710,9 @@ def check_simulink_bridge():
     # Six board samples, one 14-byte reply every second one; the 5 ms drogue start still reaches Simulink.
     assert board.commands[-1] == 'hil stop completed' and len(replies) == 3 and all(len(r) == 14 for r in replies)
     assert [struct.unpack('<BBfff', r)[1] for r in replies] == [0, 1, 1]
-    assert len(rows) == 7
+    assert len(rows) == 7 and board.link.most == 2 and board.request_id == 6
     print('Simulink HIL bridge passed: packet decoding, pairing, command width, reply encoding, reply rate, '
-          'handshake readiness and run lifecycle.')
+          'handshake readiness, two samples in flight and run lifecycle.')
 
 
 def check_test_selection():
