@@ -25,7 +25,7 @@ class SettingsPage(QWidget):
         frame,body=setting_card(t('Board orientation')); box.addWidget(frame)
         self.orientation_panel=OrientationPanel(self.controller); body.addWidget(self.orientation_panel)
         self.machine_save=button(t('Save'),lambda:self.controller.save_machine(self.bistage_enabled.isChecked(),self.bistage_min_speed.value()),'saveAction')
-        frame,body=setting_card(t('State machine:'),self.machine_save); box.addWidget(frame)
+        frame,body=setting_card(t('State machine'),self.machine_save); box.addWidget(frame)
         self.bistage_enabled=QCheckBox(t('Enable bistage flight'))
         self.flight_state_sequence=label('','flightStateSequence'); self.flight_state_sequence.setWordWrap(True); body.addWidget(self.flight_state_sequence)
         self.flight_state_hint=label(t('Launch above 3 g → BOOST; end of thrust → COAST. Start of descent → DESCENT; 2 seconds of stability → LANDED.'),'hint')
@@ -151,9 +151,7 @@ class SettingsPage(QWidget):
         self.surfaces_save.setText(t('Saved') if state.connected and saved and not changed else t('Save'))
         text=t('Connect the board to read this setting.')
         if state.connected:
-            if not saved.get('ready',True): text=t('Invalid setting: save it again.')
-            elif 'enabled' in saved:
-                text=t('Unsaved change: press Save.') if changed else ''
+            text=t('Invalid setting: save it again.') if not saved.get('ready',True) else '' # Errors only: Save/Saved shows the rest.
         self.surfaces_saved.setText(text)
         self.surfaces_saved.setVisible(bool(text))
 
