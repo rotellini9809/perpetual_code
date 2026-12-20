@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace control {
-constexpr uint32_t SurfaceLawVersion = 1; // Bump when the compiled law/state changes.
+constexpr uint32_t SurfaceLawVersion = 2; // Bump when the compiled law/state changes.
 struct ControlInput {
   std::array<float,3> state{}; // z [m], vz [m/s], vertical acceleration bias [m/s^2].
   std::array<std::array<float,3>,3> covariance{}; // Same posterior update as state.

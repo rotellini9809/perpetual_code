@@ -5,7 +5,9 @@ servo moves during flight, such as airbrakes, flaps, canards or movable fins. It
 control is allowed and turns a normalized opening into servo PWM; the control law that decides
 **how much** to move them is yours. The supplied law in
 [`src/control/SurfaceLaw.cpp`](../../src/control/SurfaceLaw.cpp) returns zero on every channel,
-so the control surfaces stay at rest until you write one.
+so the control surfaces stay at rest until you write one. On the `hil` branch it returns a fixed
+0.5 instead, to test the closed loop with Simulink
+([Simulation](../testing/SIMULATION.md#closed-loop-hil-with-simulink)); that law is not for flight.
 
 On this page, **closed** means the 0% rest position and **open** the 100% end of travel, both
 calibrated per servo. For airbrakes that is literally closed and fully open; for a flap or a fin

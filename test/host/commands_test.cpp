@@ -477,7 +477,8 @@ void run() {
   has(send(usb, "hil status"), "\"samples\":1");
   has(send(usb, "hil sample 0 0 0 9.81 0 0 0 101325"), "INVALID_TIMESTAMP");
   has(send(usb, "hil sample 5 nan 0 9.81 0 0 0 nan"), "\"imu_valid\":false");
-  has(send(usb, "hil sample 10 0 0 9.81 0 0 0 nan"), "\"imu_valid\":true");
+  const auto plain = send(usb, "hil sample 10 0 0 9.81 0 0 0 nan");
+  has(plain, "\"imu_valid\":true"); has(plain, "\"surface_flags\":0,\"surfaces\":[65535,65535,65535,65535]");
   has(send(usb, "hil sample 11 junk 0 0 0 0 0 101325"), "INVALID_ARGUMENT");
   has(send(usb, "hil sample 11 1e999 0 0 0 0 0 101325"), "INVALID_ARGUMENT");
   has(send(usb, "hil sample -1 0 0 0 0 0 0 101325"), "INVALID_ARGUMENT");

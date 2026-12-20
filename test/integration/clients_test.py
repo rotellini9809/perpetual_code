@@ -587,6 +587,117 @@ def check_build_cache():
     print('Host cache passed: skipped unchanged build, header/flag invalidation, paths with spaces and failed-build recovery.')
 
 
+def check_simulink_bridge():
+    import math
+    import struct
+    from types import SimpleNamespace
+    ROOT = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location('simulink_bridge', ROOT / 'tools/replay/simulink_hil_bridge.py')
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    scales = bridge.sensor_scales()
+
+    # Packets as MA_CS_NEWSIM's encodeSensor16/encodeSensor32 build them.
+    def sensor16(sensor, values, resolution):
+        return bytes([sensor]) + struct.pack('<3h', *(round(v/resolution) for v in values))
+    def baro(pressure):
+        return bytes([8]) + struct.pack('<i', round((pressure-scales['pressure_offset'])/scales['pressure']))
+    acc = sensor16(1, (9.81, 0.1, -0.2), scales['accel'])
+    sensor, values = bridge.decode(acc, scales)
+    assert sensor == 1 and all(abs(a-b) <= scales['accel']/2 for a, b in zip(values, (9.81, 0.1, -0.2)))
+    sensor, values = bridge.decode(baro(101325), scales)
+    assert sensor == 8 and abs(values[0]-101325) <= scales['pressure']
+    assert bridge.decode(bytes([7]) + bytes(6), scales) == (7, None)
+    for bad in (bytes([1, 0]), bytes([8]) + bytes(2)):
+        try:
+            bridge.decode(bad, scales)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Truncated sensor packet accepted')
+
+    # Pairs become 5 ms samples; pressure travels once, then nan means "no new reading".
+    assembler = bridge.SampleAssembler(200)
+    gyro = sensor16(3, (0.01, -0.02, 0.0), scales['gyro'])
+    assert assembler.feed(*bridge.decode(baro(100000), scales)) is None
+    assert assembler.feed(*bridge.decode(acc, scales)) is None
+    first = assembler.feed(*bridge.decode(gyro, scales))
+    assert first[0] == 0 and abs(first[3]-100000) < 1
+    second = assembler.feed(*bridge.decode(gyro, scales)) or assembler.feed(*bridge.decode(acc, scales))
+    assert second[0] == 5 and math.isnan(second[3])
+    assembler.feed(*bridge.decode(acc, scales)); assembler.feed(*bridge.decode(acc, scales))
+    assert assembler.replaced == 1 and assembler.feed(None, None) is None and assembler.ignored == 1
+
+    # The widest values still fit one numbered command.
+    command = bridge.sample_command(4294967295, (-156.9599,)*3, (-17.453292,)*3, 125999.994)
+    assert len('@4294967295 ' + command) <= 128 and command.endswith(' 125999.994')
+    assert bridge.sample_command(5, (0.0, -0.00001, 1.5), (0, 0, 0), math.nan) == 'hil sample 5 0 0 1.5 0 0 0 nan'
+
+    # Reply: phase, latched pyro flags, estimates and the selected surface channel.
+    outputs = bridge.OutputState(drogue_pyro=1, main_pyro=2, surface_channel=2)
+    response = dict(phase=3, z_est=812.5, vz_est=None, surfaces=[0, 2500, 65535, 65535], starts=[[7, 'pyro', 1, 40]])
+    phase, flags, z, vz, surface = struct.unpack('<BBfff', bridge.encode_reply(response, outputs))
+    assert (phase, flags, z, surface) == (3, 1, 812.5, 0.25) and math.isnan(vz)
+    response.update(starts=[[8, 'servo', 2, 90], [9, 'pyro', 2, 90]], surfaces=[0, 65535, 65535, 65535])
+    assert struct.unpack('<BBfff', bridge.encode_reply(response, outputs))[1] == 3
+    assert outputs.surface(response) == 0.0
+
+    # A run holds the settling window, begins with its mean pressure altitude, then streams.
+    class Board:
+        def __init__(self): self.commands, self.view, self.hil = [], {'available': True, 'draft_active': False}, {'active': False}
+        def request(self, command, timeout=5):
+            self.commands.append(command)
+            if command == 'config show': return self.view
+            if command == 'hil status':
+                if self.hil is None: raise CommandError(command, {'ok': False, 'code': 'BUSY'})
+                return self.hil
+            if command.startswith('hil begin'): return {'output_mode': 'VIRTUAL', 'frame': 'logged_body'}
+            if command.startswith('hil stop'): return {'cancelled_pending': 0, 'max_compute_us': 90}
+            t_ms = int(command.split()[2])
+            # The drogue fires at 5 ms, a sample with no reply to Simulink at 100 Hz.
+            return dict(t_ms=t_ms, output_mode='VIRTUAL', phase=0, imu_valid=True, baro_updated=False, z_est=0.0,
+                        vz_est=0.0, surface_flags=0, surfaces=[65535]*4, triggered=[],
+                        starts=[[1, 'pyro', 1, 5]] if t_ms == 5 else [])
+    board, replies = Board(), []
+
+    # The handshake is answered only when the board can start a run.
+    assert bridge.board_not_ready(board) is None
+    board.view = {'available': False}; assert bridge.board_not_ready(board) == 'no applied plan'
+    board.view = {'available': True, 'draft_active': True}; assert 'draft' in bridge.board_not_ready(board)
+    board.view = {'available': True, 'draft_active': False}
+    board.hil = {'active': True}; assert 'still active' in bridge.board_not_ready(board)
+    board.hil = None; assert 'refused' in bridge.board_not_ready(board)
+    board.hil = {'active': False}; board.commands.clear()
+    assert bridge.reply_interval(200, 100) == 2 and bridge.reply_interval(200, 200) == 1
+    for rate, reply in ((200, 150), (200, 400), (200, 0)):
+        try:
+            bridge.reply_interval(rate, reply)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Reply rate that does not divide the sample rate accepted')
+
+    args = SimpleNamespace(rate=200, reply_rate=100, settle=0.02, drogue_pyro=1, main_pyro=2, surface_channel=1,
+                           record=False, record_bytes=0)
+    with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+        run = bridge.Run(board, args, replies.append, Path(folder) / 'run.csv')
+        run.feed(*bridge.decode(baro(100000), scales))
+        for _ in range(6):
+            run.feed(*bridge.decode(acc, scales)); run.feed(*bridge.decode(gyro, scales))
+        run.stop(completed=True)
+        rows = (Path(folder) / 'run.csv').read_text(encoding='utf-8').splitlines()
+    begin = next(c for c in board.commands if c.startswith('hil begin'))
+    assert abs(float(begin.split()[2]) - bridge.pressure_altitude(100000)) < 0.01 and begin.endswith(' 200 logged_body')
+    samples = [c for c in board.commands if c.startswith('hil sample')]
+    assert [int(c.split()[2]) for c in samples] == [0, 5, 10, 15, 20, 25] and samples[0].endswith(' 100000.001')
+    # Six board samples, one 14-byte reply every second one; the 5 ms drogue start still reaches Simulink.
+    assert board.commands[-1] == 'hil stop completed' and len(replies) == 3 and all(len(r) == 14 for r in replies)
+    assert [struct.unpack('<BBfff', r)[1] for r in replies] == [0, 1, 1]
+    assert len(rows) == 7
+    print('Simulink HIL bridge passed: packet decoding, pairing, command width, reply encoding, reply rate, '
+          'handshake readiness and run lifecycle.')
+
+
 def check_test_selection():
     import contextlib
     import io
@@ -603,7 +714,7 @@ def check_test_selection():
         return output.getvalue().split('Plan (',1)[1].split(': ',1)[1].strip().split(', ')
 
     quick=plan('--quick')
-    assert set(quick)==set(run_tests.CPP)|{'clients','replay'}
+    assert set(quick)==set(run_tests.CPP)|{'clients','replay','simulink_hil'}
     assert plan('--suite','flight','flight')==['flight']
     assert plan('--area','arm_button')==['desktop/arm_button']
     release=plan('--full','--desktop')
@@ -625,5 +736,6 @@ if __name__ == "__main__":
     check_simulation_client()
     check_bluetooth_client()
     check_shared_connection()
+    check_simulink_bridge()
     check_build_cache()
     check_test_selection()

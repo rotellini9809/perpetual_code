@@ -69,6 +69,11 @@ bool SensorHilCommands::dispatch(const char *command, const char *arguments, boo
                  static_cast<unsigned long>(result.computeUs));
         data.number("z_est", nav.altitude); data.number("vz_est", nav.verticalVelocity);
         data.number("ba_est", nav.accelerationBias); data.number("az_est", nav.verticalAcceleration);
+        // Control surface command after this sample, for closed-loop simulators: opening
+        // 0..10000 per channel, 65535 when the channel is not a control surface.
+        const auto &surfaces = session_.status().surfaces;
+        data.add(",\"surface_flags\":%u,\"surfaces\":[%u,%u,%u,%u]", unsigned(surfaces.flags), unsigned(surfaces.opening[0]),
+                 unsigned(surfaces.opening[1]), unsigned(surfaces.opening[2]), unsigned(surfaces.opening[3]));
         protocol::appendRunEvents(data, result.events);
       }
     }

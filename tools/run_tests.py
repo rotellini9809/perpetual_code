@@ -48,6 +48,7 @@ PYTHON = {
     'recorded_replay': ['command_device', 'hoppino_replay', 'navigation_sensor_replay', 'onboard_simulation'],
     'recording': ['command_device'],
     'desktop': ['command_device'],
+    'simulink_hil': ['command_device'],
 }
 FIXTURES = {
     'command_device': [*RUNTIME, 'test/fixtures/command_device.cpp'],

@@ -17,6 +17,7 @@ Estimate replay intentionally bypasses navigation and remains an independent rul
 | `replay_navigation.py` | PC | Recorded BODY IMU/pressure | Navigation reference; stored estimates are comparison-only |
 | `replay_hoppino_usb.py` | Board via USB | Recorded estimates/phase, board's applied plan | Rule/protocol path without sensors/navigation |
 | `replay_sensors_usb.py` | Board via USB | BODY IMU/pressure, board's applied plan | Shared navigation/rules; optional recording |
+| `simulink_hil_bridge.py` | Board via USB, Simulink on PC | Simulated IMU/pressure, closed loop | Board decisions fed back to the 6-DoF simulation |
 | `run_simulation_usb.py` | Board's clock | Embedded Hoppino BODY IMU/pressure | Autonomous scheduling/shared pipeline; optional recording |
 
 Default Hoppino source: [`datasets/hoppino_VOLO_UFFICIALE.csv`](../../datasets/hoppino_VOLO_UFFICIALE.csv),
@@ -86,11 +87,60 @@ Explicit nan/inf represent failed measurements: invalid IMU freezes navigation/r
 confirmations while already-triggered actions remain pending.
 
 Replies contain computed phase/z/vz/bias/vertical acceleration, validity and fresh barometer
-flag, trigger IDs and starts `[rule_id,kind,channel,actual_start_ms]`. All eight starts fit a
+flag, the control surface state after the sample (`surface_flags` and `surfaces`: opening
+0..10000 per channel, 65535 when the channel is not a control surface), trigger IDs and starts
+`[rule_id,kind,channel,actual_start_ms]`. All eight starts fit a
 bounded reply; nonfinite results are JSON null. The client uses float32 round-trip text and
 validates the 128-byte wire limit before connecting, without silently reducing precision.
 Current USB accepts only logged BODY; the typed pipeline can also process validated raw
 SensorAxes from a future provider.
+
+## Closed-loop HIL with Simulink
+
+`simulink_hil_bridge.py` connects the board to MA_CS_NEWSIM's `simulazioneHIL.slx`. It
+replaces that project's `scripts/HIL/hilbridge.py`; the Simulink model, its UDP ports and its
+handshake stay as they are. Upload MAIN, apply a plan, close Serial Monitor, start the bridge,
+then run `HIL_Deterministic_Simulation.m`:
+
+```powershell
+python tools/replay/simulink_hil_bridge.py --port COMx
+python tools/replay/simulink_hil_bridge.py --port COMx --load-plan   # Also writes the HIL plan
+```
+
+`--load-plan` **overwrites** the board's applied plan, before waiting for Simulink, with the HIL
+plan: rule `HIL DROGUE` (apogee, `--drogue-pyro`), rule `HIL MAIN` (DESCENT and altitude below
+`--main-altitude`, 300 m, `--main-pyro`) and the control surface on `--surface-channel` with
+servo end points 1000/2000 µs, active in BOOST and COAST (thrust and coast). It also turns `config surfaces on`. The previous
+plan is not kept: use it on a bench board, and load the flight plan again before flying.
+
+```text
+Simulink --UDP 5000--> bridge --hil sample (USB)--> board
+Simulink <--UDP 5001-- bridge <--JSON reply-------- board
+```
+
+| Direction | Content |
+|---|---|
+| Simulink to bridge | One datagram per reading, `id` then little-endian raw values. Used: id 1 acc0LG (3 x int16, ±16 g), id 3 gyro0 (3 x int16, ±1000 °/s), id 8 baro (int32, offset at the middle of 26000..126000 Pa). Resolutions are those of `setupCerereSensors('Cerere')`. Other ids are counted and ignored |
+| Handshake | A 1-byte datagram resets the bridge (stopping a run in progress). It is answered with 14 copies of that byte only when the board can start HIL: plan applied, no draft, no other run. Otherwise the bridge prints why, and the MATLAB handshake fails |
+| Bridge to Simulink | 14 bytes at `--reply-rate` (100 Hz, the rate of the HILcommunicator `UDP Receive` block, which reads one packet per step), so every second board sample: `uint8` phase (0 PAD, 1 BOOST, 2 COAST, 3 DESCENT, 4 LANDED, 5 BOOST2, 6 COAST2, 7 ABORT), `uint8` pyro flags (bit 1 main, bit 0 drogue), `float32` z_est, vz_est and control surface opening 0..1 |
+
+Each accelerometer and gyroscope pair becomes one `hil sample`. Its time is the sample index
+at `--rate` (200 Hz: 5 ms steps), so PC and USB delays do not change flight time. The barometer
+reading goes with the next pair; pairs without a new one send `nan`. The first `--settle`
+seconds (1 s) are held back: their mean pressure altitude is the `hil begin` reference, then
+they are sent before the live samples. Pyro flags latch at the first start of `--drogue-pyro`
+(1) and `--main-pyro` (2), also when they start between two replies; the opening is
+`--surface-channel` (1), 0 when that channel is not a control surface. Outputs stay VIRTUAL:
+Simulink simulates the pyros and the surfaces. On the `hil` branch the control law
+(`src/control/SurfaceLaw.cpp`) commands a fixed 0.5 opening whenever the surface conditions hold,
+to exercise the loop; it is not a flight law.
+
+A run ends after `--idle-stop` seconds (2 s) without sensor packets, with `hil stop completed`;
+the bridge then waits for the next handshake. Every run writes its own CSV under `.pio` (phase,
+estimates, outputs and USB round trip). `--record` also records the run to board flash. Each
+second the bridge prints how far the last answered sample is behind the PC clock: if it keeps
+growing, the board or USB cannot keep up with the rate, and the board's `hil timing` shows
+where the time goes.
 
 ## Autonomous onboard profile
 

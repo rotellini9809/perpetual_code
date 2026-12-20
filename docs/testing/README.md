@@ -83,7 +83,9 @@ fixture code lives in `desktop_support.py`. To debug one area without the runner
 
 Python groups are `clients` (shared connection/protocol, pacing, simulation/Bluetooth clients and build-cache behavior),
 `replay` (synthetic estimate CSV), `recorded_replay` (navigation/HIL/estimate client against
-Hoppino), and `recording` (synchronous/queued USB recording, real downloader and corruption).
+Hoppino), `recording` (synchronous/queued USB recording, real downloader and corruption) and
+`simulink_hil` (the Simulink bridge against the PC firmware: plan overwrite, handshake readiness
+and a synthetic flight through phases, surface law and pyros).
 The old hand-wired HIL-to-recorder replay was removed; its raw sensor, pressure and orientation
 checks now run through the actual recording/download path. Low-level power-cut models stay
 local to their scenarios because their different failure rules are intentional.
