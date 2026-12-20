@@ -325,7 +325,7 @@ apply it. Error messages always stay in English.
 
 | Action | Deletes | Keeps |
 |---|---|---|
-| **Factory reset** | Rules, servo positions and orientation; bistage goes back to normal and the control surfaces to off | Recorded flights, IMU calibration, Bluetooth name |
+| **Factory reset** | Rules, servo positions and orientation; bistage and control surfaces off | Recorded flights, IMU calibration, Bluetooth name |
 | **Format memory** | All recorded flights | Configuration |
 
 Download any flight you want to keep **before** formatting.
