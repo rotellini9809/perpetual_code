@@ -8,7 +8,7 @@ import time
 from threading import Event
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot, Qt
-from device_client import CommandError, DeviceConnection
+from device_client import CommandError, DeviceConnection, ReplyTimeout
 from .configuration import Plan, read_plan, stage_plan, rule_label
 from .ports import Port, enumerate_ports
 from .connection import ConnectionSession
@@ -88,14 +88,13 @@ def error_text(error,plan=None):
     return str(error)
 
 
-def link_error_text(text, transport):
-    """Plain wording for a reply that never came (device_client's 'No reply for ...'); the log keeps the raw text."""
-    if not text.startswith('No reply for '): return text
+def lost_reply_text(resendable, transport):
+    """Plain wording for a reply that never came (device_client.ReplyTimeout); the log keeps the raw text."""
     if transport=='bluetooth':
         plain='Bluetooth link lost: the board stopped answering. Move the computer closer to the board or update the PC Bluetooth driver, then press Connect'
     else:
         plain='The board stopped answering: check the USB cable and the power supply, then press Connect'
-    if '(not resent' in text: # A command that changes the board: it may or may not have been applied.
+    if not resendable: # A command that changes the board: it may or may not have been applied.
         plain+='. The last command may not have been applied: check the board state before repeating it'
     return plain
 
@@ -274,7 +273,9 @@ class Controller(QObject):
         self.state.connection=snapshot
         if snapshot.get('transport'): self._last_transport=snapshot['transport']
         if message: self.state.message=message
-        if error is not None: self.state.error=link_error_text(error,self._last_transport)
+        if error is not None:
+            lost=snapshot.get('lost_reply') # The session ended on a ReplyTimeout.
+            self.state.error=lost_reply_text(lost['resendable'],self._last_transport) if error and lost else error
         self.connection_changed.emit(snapshot)
         if previous!=snapshot.get('state') or message or error is not None: self.changed.emit()
 
@@ -592,7 +593,8 @@ class Controller(QObject):
         state=self.state; refusal=error if isinstance(error,CommandError) else None
         if refusal and refusal.command=='pyro continuity': state.pyro_continuity={}
         raw=error_text(error,state.local)
-        state.error=link_error_text(raw,self._last_transport); state.message=t('Operation not completed')
+        state.error=lost_reply_text(error.resendable,self._last_transport) if isinstance(error,ReplyTimeout) else raw
+        state.message=t('Operation not completed')
         if kind==DOWNLOAD and state.download.get('state') in ('downloading','cancelling'):
             code=refusal.code if refusal else ''
             state.download.update(state='failed',error_code=code)
@@ -603,7 +605,7 @@ class Controller(QObject):
             if refusal.command.startswith('sim begin physical') and refusal.response.get('reasons'): state.sim_preflight=refusal.response
             if refusal.code=='CONFIG_INVALID' and refusal.command in ('config validate','config apply'): state.staged=True
             if refusal.response.get('store_error'): state.status['config_valid']=False; state.config_meta['available']=False
-        self.logged.emit('error',raw if raw.startswith('No reply for ') else state.error)
+        self.logged.emit('error',raw if isinstance(error,ReplyTimeout) else state.error)
 
     def _apply_result(self, result, kind):
         self._apply_device_state(result)

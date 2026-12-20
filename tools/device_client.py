@@ -25,6 +25,14 @@ class ProtocolError(ConnectionLost):
     pass
 
 
+class ReplyTimeout(TimeoutError):
+    """No reply after every allowed attempt. `resendable` is False for a command that changes the board:
+    it was sent once and may or may not have been applied."""
+    def __init__(self, message, command, resendable):
+        super().__init__(message)
+        self.command, self.resendable = command, resendable
+
+
 def positive_seconds(value):
     if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:
         raise ValueError('Timeout/interval must be finite and positive')
@@ -141,9 +149,9 @@ class Client:
                                      f'{self._clock()-started+timeout:.1f} s' + (f', {dropped} stray lines dropped' if dropped else ''))
                 if response is None:
                     attempts = 1+retries
-                    raise TimeoutError(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; outcome unknown'
+                    raise ReplyTimeout(f'No reply for {command} after {attempts} attempt{"s"*(attempts > 1)}; outcome unknown'
                                        + ('' if resendable else ' (not resent: it changes the board; check its state before repeating it)')
-                                       + '. Reconnect; on Bluetooth, move closer or use USB')
+                                       + '. Reconnect; on Bluetooth, move closer or use USB', command, resendable)
                 self.last_reply = self._clock()
                 if not response['ok']:
                     raise CommandError(command, response)
@@ -268,6 +276,7 @@ class DeviceConnection:
         self._lock = threading.Lock()
         self._thread = None
         self._state, self._error, self._pending = 'disconnected', None, None
+        self._lost_reply = None # {command, resendable} when the session ended on a ReplyTimeout.
         self._last_reply, self._info, self._transport = None, None, None
         self._stop = threading.Event()
         self._jobs = queue.Queue(maxsize=32)
@@ -282,7 +291,7 @@ class DeviceConnection:
             if state == 'connected' and age is not None and age > self._interval+Client.worst_case_seconds(self._timeout):
                 state = 'unresponsive'
             return dict(state=state, port=self.port, transport=self._transport, pending=self._pending,
-                        reply_age_s=age, error=self._error, info=dict(self._info) if self._info else None)
+                        reply_age_s=age, error=self._error, lost_reply=self._lost_reply, info=dict(self._info) if self._info else None)
 
     def connect(self):
         with self._lock:
@@ -291,7 +300,7 @@ class DeviceConnection:
             self._stop.clear()
             self._jobs = queue.Queue(maxsize=32)
             self._ready, self._closed = Future(), Future()
-            self._state, self._error, self._pending = 'connecting', None, None
+            self._state, self._error, self._pending, self._lost_reply = 'connecting', None, None, None
             self._last_reply, self._info, self._transport = None, None, None
             self._thread = threading.Thread(target=self._run, name='Perpetual connection', daemon=True)
             self._thread.start()
@@ -398,6 +407,8 @@ class DeviceConnection:
             with self._lock:
                 self._state = 'unresponsive' if established else 'error'
                 self._error, self._pending = str(error), None
+                if isinstance(error, ReplyTimeout):
+                    self._lost_reply = dict(command=error.command, resendable=error.resendable)
             if current is not None and not current.done():
                 current.set_exception(error)
             if not self._ready.done():

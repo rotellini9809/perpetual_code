@@ -11,7 +11,7 @@ import time
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from device_client import Client, CommandError, ConnectionLost, DeviceConnection, ProtocolError
+from device_client import Client, CommandError, ConnectionLost, DeviceConnection, ProtocolError, ReplyTimeout
 
 def check_replay_pacing():
     ROOT = Path(__file__).resolve().parents[2]
@@ -353,7 +353,8 @@ def check_shared_connection():
         fails(ProtocolError,lambda:client.request('ping'))
         assert port.commands==['ping']
     port=Port(lambda *_:None); client=Client(port)
-    error=fails(TimeoutError,lambda:client.request('config show',.02))
+    error=fails(ReplyTimeout,lambda:client.request('config show',.02))
+    assert error.command=='config show' and error.resendable # The app reads these, never the text.
     assert 'after 3 attempts' in str(error) and 'USB' in str(error) and 'not resent' not in str(error)
     fails(ConnectionLost,lambda:client.request('status'))
     # Each resend repeats the same ID after a bare LF; nothing else is sent.
@@ -366,8 +367,9 @@ def check_shared_connection():
                     'config orientation +Z','config machine bistage','flights format','flights recover',
                     'flights timing reset','imu begin','bluetooth name X','sleep','pyro 1 off'):
         port=Port(lambda *_:None); client=Client(port)
-        error=fails(TimeoutError,lambda:client.request(command,.02))
+        error=fails(ReplyTimeout,lambda:client.request(command,.02))
         assert port.commands==[command] and not port.flushes and 'not resent' in str(error), command
+        assert error.command==command and not error.resendable, command
     from device_client import read_only
     for command in ('status','  config   show ','rule show 1','flights list 0','flights block 49 0 0','surface show',
                     'surface show 2','servo show 3','config orientation','imu status','pyro continuity'):
@@ -503,6 +505,7 @@ def check_shared_connection():
     fails(TimeoutError,lambda:lost.result(1)); fails(ConnectionLost,lambda:queued.result(1))
     wait_for(lambda:port.closed)
     assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status']+['sim status']*3
+    assert connection.snapshot()['lost_reply']==dict(command='sim status',resendable=True)
     fails(ConnectionLost,lambda:connection.submit('ping'))
     connection.disconnect()
 
