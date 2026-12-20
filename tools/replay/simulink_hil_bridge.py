@@ -298,7 +298,7 @@ class SampleStream:
 
 class Run:
     """One Simulink run: reference settling, `hil begin`, live samples, `hil stop`."""
-    FIELDS = ['t_ms', 'phase', 'imu_valid', 'baro_updated', 'z_est', 'vz_est', 'surface',
+    FIELDS = ['t_ms', 'phase', 'imu_valid', 'baro_updated', 'z_est', 'vz_est', 'ba_est', 'surface',
               'pyro_flags', 'surface_flags', 'triggered', 'starts', 'round_trip_us']
 
     def __init__(self, client, args, send_reply, output, stream=None):
@@ -382,7 +382,7 @@ class Run:
             print(f'{t_ms} ms: VIRTUAL {kind} {channel}', flush=True)
         self.writer.writerow(dict(
             t_ms=t_ms, phase=response['phase'], imu_valid=response['imu_valid'], baro_updated=response['baro_updated'],
-            z_est=response.get('z_est'), vz_est=response.get('vz_est'), surface=self.outputs.surface(response),
+            z_est=response.get('z_est'), vz_est=response.get('vz_est'), ba_est=response.get('ba_est'), surface=self.outputs.surface(response),
             pyro_flags=self.outputs.flags, surface_flags=response.get('surface_flags'),
             triggered=json.dumps(response['triggered']), starts=json.dumps(response['starts']), round_trip_us=round_trip))
 

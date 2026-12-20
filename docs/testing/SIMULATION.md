@@ -137,7 +137,7 @@ to exercise the loop; it is not a flight law.
 
 A run ends after `--idle-stop` seconds (2 s) without sensor packets, with `hil stop completed`;
 the bridge then waits for the next handshake. Every run writes its own CSV under `.pio` (phase,
-estimates, outputs and USB round trip). `--record` also records the run to board flash. Each
+z/vz, the Kalman accelerometer bias estimate `ba_est`, outputs and USB round trip). `--record` also records the run to board flash. Each
 second the bridge prints how far the last answered sample is behind the PC clock: if it keeps
 growing, the board or USB cannot keep up with the rate, and the board's `hil timing` shows
 where the time goes.

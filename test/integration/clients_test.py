@@ -661,7 +661,7 @@ def check_simulink_bridge():
             t_ms = int(command.split()[2])
             # The drogue fires at 5 ms, a sample with no reply to Simulink at 100 Hz.
             return dict(t_ms=t_ms, output_mode='VIRTUAL', phase=0, imu_valid=True, baro_updated=False, z_est=0.0,
-                        vz_est=0.0, surface_flags=0, surfaces=[65535]*4, triggered=[],
+                        vz_est=0.0, ba_est=0.125, surface_flags=0, surfaces=[65535]*4, triggered=[],
                         starts=[[1, 'pyro', 1, 5]] if t_ms == 5 else [])
     class Link:
         """Replies only when read, never early: only a full window makes the bridge wait."""
@@ -710,7 +710,7 @@ def check_simulink_bridge():
     # Six board samples, one 14-byte reply every second one; the 5 ms drogue start still reaches Simulink.
     assert board.commands[-1] == 'hil stop completed' and len(replies) == 3 and all(len(r) == 14 for r in replies)
     assert [struct.unpack('<BBfff', r)[1] for r in replies] == [0, 1, 1]
-    assert len(rows) == 7 and board.link.most == 2 and board.request_id == 6
+    assert len(rows) == 7 and rows[1].split(',')[bridge.Run.FIELDS.index('ba_est')] == '0.125' and board.link.most == 2 and board.request_id == 6
     print('Simulink HIL bridge passed: packet decoding, pairing, command width, reply encoding, reply rate, '
           'handshake readiness, two samples in flight and run lifecycle.')
 
