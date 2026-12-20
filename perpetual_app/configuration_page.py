@@ -88,16 +88,15 @@ class ConfigurationPage(QWidget):
     def attach_footer(self,layout):
         self.draft_bar=QFrame(); self.draft_bar.setObjectName('draftBar'); box=QHBoxLayout(self.draft_bar); box.setContentsMargins(16,12,16,12)
         self.draft_text=label(t('Unapplied changes · local draft'))
-        self.validate_button=button(t('Validate'),self.controller.validate)
-        self.apply_button=button(t('Apply'),self.apply_configuration,'saveAction')
+        self.apply_button=button(t('Apply'),self.controller.apply,'saveAction')
+        self.apply_button.setToolTip(t('The board validates the rules and saves them; if they are not valid, nothing is saved.'))
         self.discard_button=button(t('Discard'),self.controller.discard)
-        box.addWidget(self.draft_text,1); box.addWidget(self.validate_button); box.addWidget(self.apply_button); box.addWidget(self.discard_button); layout.addWidget(self.draft_bar)
+        box.addWidget(self.draft_text,1); box.addWidget(self.apply_button); box.addWidget(self.discard_button); layout.addWidget(self.draft_bar)
 
     def render(self,state):
         self.imu_page.render(state)
         self.draft_bar.setVisible(state.dirty or state.staged)
-        self.draft_text.setText(t('Draft validated by the board · not applied yet') if state.validated else t('Unapplied changes · local draft'))
-        self.validate_button.setEnabled(state.editable and state.dirty); self.apply_button.setEnabled(state.editable and state.dirty and state.validated)
+        self.apply_button.setEnabled(state.editable and state.dirty)
         self.discard_button.setEnabled(not state.foreground)
         self.reload_config.setEnabled(state.connected and not state.foreground)
         editable=state.editable
@@ -215,5 +214,3 @@ class ConfigurationPage(QWidget):
             state.local=state.base.clone() if state.base else None
         self.controller.reload_config()
 
-    def apply_configuration(self):
-        self.controller.validate(apply=True)

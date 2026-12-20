@@ -9,7 +9,7 @@ the app. How to use it is in the [app guide](../APP_GUIDE.md); the commands it s
 - **The board decides.** Arming readiness, configuration validity, calibration acceptance and
   the arming state always come from firmware replies. Python never duplicates those checks and
   never shows an optimistic state before the board acknowledges it.
-- **Nothing is saved implicitly.** Rule edits stay in a local draft until Validate and Apply;
+- **Nothing is saved implicitly.** Rule edits stay in a local draft until Apply;
   each device setting has its own Save. There is no auto-save and no save-all.
 - **No fake data.** Missing measurements stay missing in live views and plots. The only
   exception is the illustrative battery trace of simulated recordings, which is display-only.
@@ -122,14 +122,15 @@ one request. Pyro continuity (`pyro continuity`) is informational and never appr
 preparation lists only applied assignments; an unconfigured servo turns its action into a link to
 the servo editor. POWER SAVE ACTIVE appears during firmware sleep; there are no sleep/wake controls.
 
-**Configuration.** Editors change a local `Plan`. Validate sends the draft to the board's RAM
-draft and checks it; Apply restages, validates and saves it, then reads it back. A draft owned by
+**Configuration.** Editors change a local `Plan`. Apply stages the draft in the board's RAM, validates
+it and saves it, then reads it back; a validation error saves nothing and leaves the draft open on the
+board (`staged`) until the next Apply or Discard. A draft owned by
 another connection is read-only and never discarded silently. Rule IDs are internal and stable;
 users see and reference rules by name. The servo editor previews positions with
 `servo preview` at most 10 Hz, one request in flight, keeping only the latest value; closing it
 releases the servo. Confirm saves only that servo: the applied plan with this servo changed goes
 through the usual staging and `config apply`, and the local draft keeps the other unsaved edits. It
-refuses when a draft validated on the board is pending, or when the board changed since it was read.
+refuses when a configuration draft is open on the board, or when the board changed since it was read.
 
 **Test and simulation.** One run at a time. Physical outputs is unticked by default and fixed
 while running; the actual mode always comes from the firmware reply. A virtual run first releases

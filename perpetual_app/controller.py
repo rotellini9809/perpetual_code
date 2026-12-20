@@ -121,8 +121,7 @@ class AppState:
     base: object = None
     local: object = None
     config_view: str = 'applied'
-    validated: bool = False
-    staged: bool = False
+    staged: bool = False # A draft is open on the board (left by a failed Apply) until Apply or Discard.
     sim: dict = field(default_factory=dict)
     sim_preflight: dict = field(default_factory=dict) # Last rejected physical simulation; separate from real-flight readiness.
     events: dict = field(default_factory=dict)
@@ -257,7 +256,7 @@ class Controller(QObject):
 
     def _reset_session(self, starting):
         self.state.setting_drafts={group:value for group,value in self.state.setting_drafts.items() if self.state.setting_changed(group)}
-        self._epoch+=1; self.state.foreground=''; self.state.foreground_kind=''; self._foreground_job=None; self.state.validated=False; self.state.staged=False
+        self._epoch+=1; self.state.foreground=''; self.state.foreground_kind=''; self._foreground_job=None; self.state.staged=False
         self.state.flights=[]; self.state.flights_loaded=False # Board inventory belongs to this session; local CSV data is independent.
         self.state.sim_preflight={}
         self.state.imu_calibration={}
@@ -329,19 +328,19 @@ class Controller(QObject):
             self._job(t('Reading configuration'),lambda:self._read(client,'configuration'))
 
     def edit_plan(self, plan):
-        self.state.local=plan; self.state.validated=False; self.state.error=''; self.changed.emit()
+        self.state.local=plan; self.state.error=''; self.changed.emit()
 
-    def validate(self, apply=False):
+    def apply(self):
+        """Validate the local draft on the board and save it, in one step; a validation error saves nothing."""
         if not self.state.editable or not self.state.dirty: return
         client,base,local=self.connection,self.state.base,self.state.local.clone()
         def write():
-            stage_plan(client,base,local)
-            if not apply: return dict(validated=True,**self._read(client,'control'))
+            stage_plan(client,base,local) # Ends with `config validate`; `config apply` checks again before saving.
             saved=self.request(client,'config apply',60)
             if not all(saved.get(k) is True for k in ('applied','persisted','verified')):
                 raise RuntimeError('The board did not fully confirm the save')
             return dict(applied=True,**self._read(client,'configuration','status','preflight'))
-        self._job(t('Saving configuration') if apply else t('Validating draft'),write)
+        self._job(t('Validating and saving configuration'),write)
 
     def save_servo(self, channel, value):
         """Save one servo's settings straight to the board: the applied plan with only this servo changed.
@@ -351,7 +350,7 @@ class Controller(QObject):
         if not state.connected or not state.editable or state.base is None or state.config_view!='applied':
             self.edit_plan(draft); return False
         if state.staged:
-            self.edit_plan(draft); state.error='Apply or discard the draft validated on the board before saving the servo'; self.changed.emit(); return False
+            self.edit_plan(draft); state.error='Apply or discard the configuration draft open on the board before saving the servo'; self.changed.emit(); return False
         client,base=self.connection,state.base.clone()
         target=base.clone(); target.servos[channel-1]=dict(value)
         def write():
@@ -367,7 +366,7 @@ class Controller(QObject):
         if self.state.foreground: return
         if not self.state.connected:
             self.state.local=self.state.base.clone() if self.state.base else None
-            self.state.validated=False; self.changed.emit(); return
+            self.changed.emit(); return
         client=self.connection
         def discard_remote():
             meta=self.request(client,'config draft'); control=self.request(client,'control status')
@@ -485,7 +484,7 @@ class Controller(QObject):
         if state.status.get('sensor_hil_active') or state.status.get('estimate_replay_active'): return t('Stop the running test before starting the simulation.')
         if not state.status.get('config_valid'): return t('Apply a valid configuration before starting the simulation.')
         if state.dirty: return t('Apply or discard the configuration changes.')
-        if state.staged: return t('Apply or discard the draft validated on the board.')
+        if state.staged: return t('Apply or discard the configuration draft open on the board.')
         return ''
 
     def simulate(self, record=False, physical=False):
@@ -613,7 +612,7 @@ class Controller(QObject):
         self._apply_settings(result)
         self._apply_simulation(result)
         if kind!=POLL: # Background reads never replace the feedback of the user's last operation.
-            self.state.error=result.get('preview_error',''); self.state.message=t('Configuration saved and verified') if result.get('applied') else t('Valid draft · not saved yet') if result.get('validated') else ''
+            self.state.error=result.get('preview_error',''); self.state.message=t('Configuration saved and verified') if result.get('applied') else ''
             if result.get('bluetooth_restart'): self.state.message=t('The Bluetooth module is restarting to apply the name. Reconnecting…')
         state=self.state
         restart=self._bluetooth_restart
@@ -653,12 +652,11 @@ class Controller(QObject):
                 state.config_view=config['view']
                 state.base=config['plan'] if config['view']=='applied' else None
                 state.local=config['plan'].clone() if config['plan'] else Plan()
-            if result.get('applied'): state.validated=False; state.staged=False
+            if result.get('applied'): state.staged=False
             # Saving one servo keeps the other unsaved edits: the draft returns with the servo updated.
             if result.get('servo_draft') is not None and state.base is not None: state.local=result['servo_draft']
-        if result.get('validated'): state.validated=True; state.staged=True
         if result.get('discarded'):
-            state.local=state.base.clone() if state.base else Plan(); state.validated=False; state.staged=False
+            state.local=state.base.clone() if state.base else Plan(); state.staged=False
 
     def _apply_settings(self, result):
         state=self.state

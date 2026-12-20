@@ -50,7 +50,7 @@ def check_maintenance(app,wait):
         assert not controller.state.machine['bistage'] and not window.settings_page.bistage_enabled.isChecked()
         assert not backend.request('config show')['available']
         assert backend.request('flights info 1')['samples']==22
-        controller.edit_plan(saved); controller.validate(apply=True); wait(lambda:not controller.state.foreground)
+        controller.edit_plan(saved); controller.apply(); wait(lambda:not controller.state.foreground)
         assert not controller.state.error and controller.state.base==saved
         assert 'ORIENTATION_NOT_READY' in controller.state.preflight['reasons'] and not window.dashboard_page.arm_button.isEnabled()
         assert any('Orientamento' in window.dashboard_page.readiness_table.item(i,0).text() for i in range(window.dashboard_page.readiness_table.rowCount()))

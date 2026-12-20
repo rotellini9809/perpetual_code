@@ -128,8 +128,7 @@ Rules decide **when** each output fires. Go to **Configuration → Rules**.
 </p>
 
 Your changes are kept in a **local draft** in the app. Nothing reaches the board until you press
-**Validate** and then **Apply** in the bar that appears at the bottom of the page. **Discard** drops
-the draft.
+**Apply** in the bar that appears at the bottom of the page. **Discard** drops the draft.
 
 Press **+ New rule**, or select a rule and press **Edit**:
 
@@ -168,8 +167,9 @@ Pyro channels always fire a fixed 1-second pulse. You can have up to 8 rules.
 > A typical dual-deploy setup is two rules: **DROGUE** on *Apogee detected* driving PYRO 1, and
 > **MAIN** on *Flight phase = DESCENT* AND *Altitude < 300 m* driving PYRO 2.
 
-When you are done, press **Validate**. The board checks the draft and reports the first problem if
-there is one. Then press **Apply** to save it to the board.
+When you are done, press **Apply**. The board checks the draft and saves it. If there is a problem,
+nothing is saved: the app shows the first one, and your changes stay so you can fix them and press
+**Apply** again.
 
 ### Step 4 — Set the servo positions
 

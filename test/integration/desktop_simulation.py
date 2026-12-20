@@ -153,13 +153,19 @@ def check_config_roundtrip(app,wait):
         # Local edit -> firmware RAM validation -> save/readback -> new applied baseline.
         local=controller.state.local.clone(); local.rules[0]['name']='GUI native roundtrip'
         local.rules[0]['outputs'].append(dict(kind='servo',channel=2,delay_ms=0))
-        controller.edit_plan(local); assert controller.state.dirty and not window.configuration_page.apply_button.isEnabled()
+        controller.edit_plan(local); assert controller.state.dirty and window.configuration_page.apply_button.isEnabled()
         assert not window.configuration_page.servo_notice.isHidden()
         assert window.configuration_page.channel_buttons[1].text()=='Configura'
-        controller.validate(); wait(lambda:not controller.state.foreground)
-        assert controller.state.validated and controller.state.staged and window.configuration_page.apply_button.isEnabled()
-        assert backend.request('config show')['draft_active']
-        controller.validate(apply=True); wait(lambda:not controller.state.foreground)
+        # One Apply validates and saves; there is no separate Validate step.
+        assert not hasattr(window.configuration_page,'validate_button')
+        window.configuration_page.apply_button.click(); wait(lambda:not controller.state.foreground)
         assert not controller.state.error and not controller.state.dirty and not controller.state.staged
         assert controller.state.base.rules[0]['name']=='GUI native roundtrip'
         assert not controller.state.base.servos[1]['calibrated']
+        # An invalid draft: Apply saves nothing, shows the board's reason and keeps the edits for fixing.
+        applied=controller.state.base; bad=applied.clone(); bad.rules[0]['outputs']=[]
+        controller.edit_plan(bad); window.configuration_page.apply_button.click(); wait(lambda:not controller.state.foreground)
+        assert 'InvalidAssignmentCount' in controller.state.error and controller.state.base==applied
+        assert controller.state.local==bad and controller.state.staged and window.configuration_page.discard_button.isEnabled()
+        window.configuration_page.discard_button.click(); wait(lambda:not controller.state.foreground)
+        assert not controller.state.staged and not controller.state.dirty and not backend.request('config show')['draft_active']

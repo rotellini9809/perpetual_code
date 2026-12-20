@@ -159,8 +159,8 @@ is cleared for a new connection.
   the latest pending value. Closing the editor releases the preview; it never certifies flight
   preparation or writes flash.
 - **Confirm** saves only that servo to the board (the applied plan with this servo changed); other
-  unsaved edits stay in the local draft. A draft already validated on the board must be applied or
-  discarded first.
+  unsaved edits stay in the local draft. A configuration draft left open on the board by a failed
+  Apply must be applied or discarded first.
 
 **Control surfaces.** The continuous AND gate belongs to Configuration → Rules. Servos reserved for
 control surfaces cannot belong to ordinary rules. Endpoint captions are Closed 0% / Open 100%. Helpers

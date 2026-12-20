@@ -55,7 +55,7 @@ def check_surfaces(app,wait,native):
         assert calibration.feedback.objectName()=='servoError' # Shown in red.
         calibration.sliders['final_us'].setValue(1600); calibration._confirm()
         assert calibration.result()==1 and calibration.result_value()['final_us']==1600
-        controller.validate(apply=True); wait(lambda:not s.foreground)
+        controller.apply(); wait(lambda:not s.foreground)
         assert not s.error and not s.dirty and s.base.surfaces['channel_mask']==1
         config.rules_tree.setCurrentItem(config.rules_tree.topLevelItem(0)); config.remove_rule()
         assert s.local.surfaces['channel_mask']==0 and s.dirty
