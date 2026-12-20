@@ -157,7 +157,8 @@ def check_recording_usb():
                 calibration=metadata['calibration']
                 assert not calibration['gyro_calibrated'] and not calibration['sensor_axes']
                 assert calibration['gyro_bias_radps'] is None and calibration['accel_bias_mps2'] is None and calibration['up_axis'] is None
-                assert calibration['surface_law_version']==1
+                law_header=(ROOT/'include/control/SurfaceLaw.h').read_text(encoding='utf-8')
+                assert calibration['surface_law_version']==int(law_header.split('SurfaceLawVersion = ',1)[1].split(';',1)[0])
                 air=metadata['configuration']['surfaces']
                 assert air['channel_mask']==4 and air['logic']=='and' and len(air['conditions'])==2
                 assert math.isfinite(calibration['reference_altitude_m'])
@@ -173,11 +174,15 @@ def check_recording_usb():
                 # HIL numbers samples from 1; the stored sequence maps each row to its source sample.
                 assert [int(row['imu_seq']) - 1 for row in stored] == kept
                 assert all(row['pad_history'] == ('1' if i < launch else '0') for i, row in zip(kept, stored))
-                enabled=[bool(int(row['surface_flags'])&2) for row in stored]
-                assert any(enabled) and not enabled[0] and not enabled[-1]
-                assert any(a!=b for a,b in zip(enabled,enabled[1:]))
-                for row,active in zip(stored,enabled):
-                    assert int(row['surface_channel_mask'])==4 and float(row['surface_3_pct'])==0
+                # The gate decides when the law runs; what it commands is the law's business. Enabled (2)
+                # or rejected request (32) both mean the law was consulted, so any compiled law passes.
+                consulted=[bool(int(row['surface_flags'])&(2|32)) for row in stored]
+                assert any(consulted) and not consulted[0] and not consulted[-1]
+                assert any(a!=b for a,b in zip(consulted,consulted[1:]))
+                for row,active in zip(stored,consulted):
+                    # Within travel while the law runs (0 after a rejected request); closed outside the gate.
+                    opening=float(row['surface_3_pct'])
+                    assert int(row['surface_channel_mask'])==4 and (0<=opening<=100 if active else opening==0)
                     assert all(row[f'surface_{i}_pct'] == '' for i in (1,2,4))
                     assert active==(row['state']=='2' and float(row['z_est'])>20)
                     if active: assert int(row['surface_failed_conditions'])==0

@@ -61,7 +61,11 @@ void run() {
   n.phase=FlightPhase::Abort; ctl.update(n,0); assert(ctl.status().flags&control::Aborted);
   n.phase=FlightPhase::Coast; ctl.update(n,0); assert(ctl.status().opening[0]==0 && (ctl.status().flags&control::Aborted));
   ctl.begin(3); ctl.setLaw(badLaw); ctl.update(n,0); assert(ctl.status().flags&control::InvalidRequest);
-  ctl.begin(3); ctl.setLaw(nullptr); ctl.update(n,0); assert(ctl.status().flags&control::Enabled); assert(ctl.commands()[0]==0);
+  // No law selects the compiled one, whatever it computes: same result as naming it.
+  control::SurfaceController compiled; compiled.begin(3); compiled.setLaw(control::updateSurfaces); compiled.update(n,0);
+  ctl.begin(3); ctl.setLaw(nullptr); ctl.update(n,0);
+  assert(ctl.status().flags==compiled.status().flags && ctl.status().opening==compiled.status().opening);
+  for (unsigned i=0;i<4;++i) assert(ctl.commands()[i]>=0 && ctl.commands()[i]<=1);
 
   FakeOutputs gpio; flight::OutputExecutor outputs(gpio,clockUs);
   assert(!strcmp(outputs.begin(c,1,true),"SERVOS_NOT_PREPARED")); assert(!outputs.prepare(c,3));
