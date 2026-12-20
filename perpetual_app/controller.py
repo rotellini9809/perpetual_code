@@ -77,6 +77,18 @@ def error_text(error,plan=None):
     return str(error)
 
 
+def link_error_text(text, transport):
+    """Plain wording for a reply that never came (device_client's 'No reply for ...'); the log keeps the raw text."""
+    if not text.startswith('No reply for '): return text
+    if transport=='bluetooth':
+        plain='Bluetooth link lost: the board stopped answering. Move the computer closer to the board or update the PC Bluetooth driver, then press Connect'
+    else:
+        plain='The board stopped answering: check the USB cable and the power supply, then press Connect'
+    if '(not resent' in text: # A command that changes the board: it may or may not have been applied.
+        plain+='. The last command may not have been applied: check the board state before repeating it'
+    return plain
+
+
 @dataclass
 class AppState:
     connection: dict = field(default_factory=lambda: dict(state='disconnected', transport=None, port='', reply_age_s=None))
@@ -170,6 +182,7 @@ class Controller(QObject):
         self._sensor_stream = False
         self._download_cancel = None
         self._bluetooth_restart = None # Reconnection after a rename over Bluetooth: port, expected name, timing.
+        self._last_transport = None # Of the last live link: a lost link's snapshot no longer names it.
         self.bluetooth_restart_delay = 6.0 # Seconds for the module to restart before the first attempt.
         self.bluetooth_restart_window = 30.0 # Then retry for this long; afterwards report it.
         self.bluetooth_retry_interval = 3.0
@@ -248,8 +261,9 @@ class Controller(QObject):
             message,error=t('The Bluetooth module is restarting to apply the name. Reconnecting…'),'' # Expected, not a failure.
         previous=self.state.connection.get('state')
         self.state.connection=snapshot
+        if snapshot.get('transport'): self._last_transport=snapshot['transport']
         if message: self.state.message=message
-        if error is not None: self.state.error=error
+        if error is not None: self.state.error=link_error_text(error,self._last_transport)
         self.connection_changed.emit(snapshot)
         if previous!=snapshot.get('state') or message or error is not None: self.changed.emit()
 
@@ -566,7 +580,8 @@ class Controller(QObject):
     def _apply_error(self, error, kind):
         state=self.state; refusal=error if isinstance(error,CommandError) else None
         if refusal and refusal.command=='pyro continuity': state.pyro_continuity={}
-        state.error=error_text(error,state.local); state.message=t('Operation not completed')
+        raw=error_text(error,state.local)
+        state.error=link_error_text(raw,self._last_transport); state.message=t('Operation not completed')
         if kind==DOWNLOAD and state.download.get('state') in ('downloading','cancelling'):
             code=refusal.code if refusal else ''
             state.download.update(state='failed',error_code=code)
@@ -577,7 +592,7 @@ class Controller(QObject):
             if refusal.command.startswith('sim begin physical') and refusal.response.get('reasons'): state.sim_preflight=refusal.response
             if refusal.code=='CONFIG_INVALID' and refusal.command in ('config validate','config apply'): state.staged=True
             if refusal.response.get('store_error'): state.status['config_valid']=False; state.config_meta['available']=False
-        self.logged.emit('error',state.error)
+        self.logged.emit('error',raw if raw.startswith('No reply for ') else state.error)
 
     def _apply_result(self, result, kind):
         self._apply_device_state(result)

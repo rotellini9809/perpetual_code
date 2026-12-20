@@ -4,7 +4,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from perpetual_app.controller import Controller,POLL
+from perpetual_app.controller import Controller,POLL,link_error_text
 from perpetual_app.flight_data import load_flight
 from perpetual_app.window import MainWindow
 from perpetual_app.ports import Port,describe_port,candidates
@@ -25,15 +25,21 @@ def check_connections(app,wait):
     assert not describe_port(info('USB',0x1234,0x5678)).automatic
     assert not describe_port(info('ACPI')).automatic
     assert candidates([radio,usb])==[usb,radio]
+    # A missing reply reads as a lost link with the fix for its transport; other errors pass unchanged.
+    changing='No reply for arm after 1 attempt; outcome unknown (not resent: it changes the board; check its state before repeating it). Reconnect; on Bluetooth, move closer or use USB'
+    assert link_error_text(changing,'usb').startswith('The board stopped answering: check the USB cable')
+    assert link_error_text(changing,'bluetooth').endswith('check the board state before repeating it')
+    assert 'board state' not in link_error_text('No reply for ping after 3 attempts; outcome unknown.','bluetooth')
+    assert link_error_text('Malformed JSON reply','bluetooth')=='Malformed JSON reply'
 
     class Link:
         def __init__(self,port):
             self.port=port; self.transport='usb' if port==usb.device else 'bluetooth'
-            self.state='connecting'; self.ready=Future(); self.closed=Future(); self.close_called=False
+            self.state='connecting'; self.ready=Future(); self.closed=Future(); self.close_called=False; self.error=None
         def connect(self): return self.ready
         def succeed(self):
             self.state='connected'; self.ready.set_result(dict(device='Perpetual',protocol_version=2))
-        def snapshot(self): return dict(state=self.state,transport=self.transport,port=self.port,reply_age_s=0,error=None)
+        def snapshot(self): return dict(state=self.state,transport=self.transport,port=self.port,reply_age_s=0,error=self.error)
         def disconnect(self,wait=False): self.close_called=True; self.state='disconnecting'; return self.closed
         def finish_close(self): self.state='disconnected'; self.closed.set_result(None)
 
@@ -68,7 +74,9 @@ def check_connections(app,wait):
             page=window.recorded_flights_page; old_epoch=controller._epoch
             assert page.flights_table.rowCount()==1 and page.download_button.isEnabled()
             # Lost sessions close themselves. No manual Disconnect and no replay/reconnect.
-            links[1].state='unresponsive'; controller.tick()
+            links[1].state='unresponsive'; links[1].error='No reply for ping after 3 attempts; outcome unknown. Reconnect; on Bluetooth, move closer or use USB'
+            controller.tick()
+            assert window.feedback.text().startswith('Bluetooth link lost') and 'Bluetooth driver' in window.feedback.text()
             assert not window.connect_button.isEnabled() and window.connect_button.text()=='Connetti'
             assert controller.state.flights==[] and page.flights_table.rowCount()==0
             assert not controller.state.flights_loaded and page.flights_empty.isHidden()
