@@ -116,7 +116,7 @@ def check_recording_usb():
                     if live[index]['phase'] != '4' or last_landed is None or stamp - last_landed >= 100000:
                         kept.append(index)
                         if live[index]['phase'] == '4': last_landed = stamp
-                assert final['saved_samples'] == len(kept) == 4565 and final['dropped_samples'] == 0 and final['recording_error'] == 'None', final
+                assert final['saved_samples'] == len(kept) == 4563 and final['dropped_samples'] == 0 and final['recording_error'] == 'None', final
                 assert final['recording_sequence'] == '1' and not final['recording_active']
                 assert final['recording_async'] == queued and final['pending_samples'] == 0
                 timings = json.loads((folder / 'live.timing.json').read_text())

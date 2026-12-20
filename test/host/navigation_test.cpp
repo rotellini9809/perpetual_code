@@ -56,6 +56,39 @@ void run() {
   detector.update(0.01f, 1, -1, 0, 1, -0.5f); assert(detector.phase() == Phase::Descent);
   for (unsigned i = 0; i < 220; ++i) detector.update(0.01f, 9.81f, 9.81f, 0, 0, 0);
   assert(detector.phase() == Phase::Landed);
+  {
+    // Landing on simulator-like barometer noise (0.85 m standard deviation at 50 Hz, IMU at 200 Hz):
+    // single readings spread about 4 m over 2 s, so only block means can confirm it.
+    uint32_t seed = 12345;
+    const auto noise = [&] { // Sum of 12 uniforms: approximately normal, standard deviation 0.85 m.
+      float sum = 0; for (int k = 0; k < 12; ++k) { seed = seed*1664525u + 1013904223u; sum += float(seed >> 8)/16777216.0f; }
+      return (sum - 6)*0.85f;
+    };
+    const auto descend = [&](FlightDetector &d) {
+      d.reset(); for (unsigned i=0;i<21;++i) d.update(0.01f, 35, 35, 0, 0, 0);
+      for (unsigned i=0;i<4;++i) d.update(0.01f, 1, -1, 0, 1, 10);
+      d.update(0.01f, 1, -1, 0, 1, -0.5f); assert(d.phase() == Phase::Descent);
+    };
+    const auto frame = [&](FlightDetector &d, unsigned i, float altitude, float gyro = 0) {
+      d.update(0.005f, 9.81f, 9.81f, gyro, i % 4 == 0 ? altitude + noise() : std::numeric_limits<float>::quiet_NaN(), -5);
+    };
+    FlightDetector d; descend(d);
+    // 60 s of steady descent at 5 m/s under a canopy: 1 g and a still gyro, but never LANDED.
+    for (unsigned i = 0; i < 12000; ++i) { frame(d, i, 400 - 5*i*0.005f); assert(d.phase() == Phase::Descent); }
+    // At rest: LANDED once two consecutive 1 s means agree, 2 s after touchdown.
+    unsigned landedAt = 0;
+    for (unsigned i = 0; i < 600 && d.phase() == Phase::Descent; ++i) { frame(d, i, 100); landedAt = i + 1; }
+    assert(d.phase() == Phase::Landed && landedAt == 400);
+    // A swing restarts the confirmation; with no barometer it never completes.
+    descend(d);
+    for (unsigned i = 0; i < 399; ++i) frame(d, i, 0);
+    frame(d, 399, 0, 1.0f); assert(d.phase() == Phase::Descent);
+    for (unsigned i = 0; i < 399; ++i) { frame(d, i, 0); assert(d.phase() == Phase::Descent); }
+    frame(d, 399, 0); assert(d.phase() == Phase::Landed); // 2 s after the swing.
+    descend(d);
+    for (unsigned i = 0; i < 2000; ++i) d.update(0.005f, 9.81f, 9.81f, 0, std::numeric_limits<float>::quiet_NaN(), 0);
+    assert(d.phase() == Phase::Descent);
+  }
   near(Navigation::pressureAltitude(101325), 0);
   assert(!std::isfinite(Navigation::pressureAltitude(0)));
   Navigation nav; assert(nav.begin(0, 200));

@@ -4,7 +4,7 @@
 
 namespace navigation {
 void FlightDetector::reset(const recovery::StateMachineSettings &settings) {
-  settings_=settings; phase_=Phase::Pad; landingStillSeconds_=landingAltitudeMin_=landingAltitudeMax_=0; landingWindowOpen_=false;
+  settings_=settings; phase_=Phase::Pad; restartLanding();
   coastVelocitySamples_=0; coastVelocities_={}; coastVelocityMedian_=0; abortReason_=recovery::AbortReason::None;
   boostElapsed_=coastElapsed_=-1;
 }
@@ -23,7 +23,7 @@ bool FlightDetector::ignition(float magnitude, float dt) {
 void FlightDetector::update(float dt, float accelerationMagnitude, float bodyX, float gyroMagnitude, float barometerAltitude, float previousVerticalVelocity, float tiltRadians) {
   if (!std::isfinite(dt) || dt <= 0 || dt > 0.1f || !std::isfinite(accelerationMagnitude) ||
       !std::isfinite(bodyX) || !std::isfinite(gyroMagnitude) || !std::isfinite(previousVerticalVelocity)) {
-    landingStillSeconds_ = 0; landingWindowOpen_ = false; interruptConfirmation(); return;
+    restartLanding(); interruptConfirmation(); return;
   }
   if (settings_.bistage && phase_==Phase::Coast && std::isfinite(tiltRadians) && tiltRadians>=BistageAbortTiltRadians) {
     phase_=Phase::Abort; abortReason_=recovery::AbortReason::Tilt;
@@ -53,15 +53,16 @@ void FlightDetector::update(float dt, float accelerationMagnitude, float bodyX, 
     case Phase::Abort: break;
     case Phase::Descent: case Phase::Landed: break;
   }
-  if (phase_ != Phase::Descent) { landingStillSeconds_ = 0; landingWindowOpen_ = false; return; }
-  if (std::fabs(accelerationMagnitude - 9.81f) >= 2.0f || !std::isfinite(gyroMagnitude) || gyroMagnitude >= 0.5f) {
-    landingStillSeconds_ = 0; landingWindowOpen_ = false;
-  } else if (std::isfinite(barometerAltitude)) {
-    if (!landingWindowOpen_) { landingAltitudeMin_ = landingAltitudeMax_ = barometerAltitude; landingWindowOpen_ = true; }
-    else { landingAltitudeMin_ = std::fmin(landingAltitudeMin_, barometerAltitude); landingAltitudeMax_ = std::fmax(landingAltitudeMax_, barometerAltitude); }
-    if (landingAltitudeMax_ - landingAltitudeMin_ < 1.0f) {
-      landingStillSeconds_ += dt; if (landingStillSeconds_ >= 2.0f) phase_ = Phase::Landed;
-    } else { landingStillSeconds_ = 0; landingWindowOpen_ = false; }
-  } else if (landingWindowOpen_) landingStillSeconds_ += dt; // Legacy: only a fresh barometer reading can confirm landing.
+  if (phase_ != Phase::Descent) { restartLanding(); return; }
+  if (std::fabs(accelerationMagnitude - 9.81f) >= LandedAccelerationToleranceMps2 || gyroMagnitude >= LandedGyroRadPerSecond) {
+    restartLanding(); return;
+  }
+  if (std::isfinite(barometerAltitude)) { landingBlockSum_ += barometerAltitude; ++landingBlockCount_; }
+  landingBlockSeconds_ += dt;
+  if (landingBlockSeconds_ < LandedBlockSeconds - ConfirmToleranceSeconds) return;
+  if (!landingBlockCount_) { restartLanding(); return; } // No barometer: landing cannot be confirmed.
+  const float mean = landingBlockSum_/float(landingBlockCount_);
+  if (landingHavePrevious_ && std::fabs(mean - landingPreviousMean_) < LandedBlockChangeMeters) { phase_ = Phase::Landed; return; }
+  landingPreviousMean_ = mean; landingHavePrevious_ = true; landingBlockSeconds_ = landingBlockSum_ = 0; landingBlockCount_ = 0;
 }
 }
