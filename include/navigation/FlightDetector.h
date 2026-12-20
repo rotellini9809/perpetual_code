@@ -21,6 +21,13 @@ public:
   // minimum, and a second ignition is accepted only afterwards.
   static constexpr unsigned CoastVelocitySampleCount = 8;
   static constexpr float BistageAbortTiltRadians = 40.0f*0.017453292519943295f; // 40 degrees.
+  // DESCENT -> LANDED: about 1 g and a still gyro throughout, and the mean barometric altitude of
+  // a 1 s block within 1 m of the previous block's (vertical speed below about 1 m/s): 2 s in all.
+  // Single readings cannot be compared: barometer noise spreads them 2-4 m over 2 s, while a
+  // 1 s mean (about 50 readings) varies by about 0.1 m. A steady descent under a canopy also
+  // reads 1 g with a still gyro; its blocks differ by the descent rate in metres.
+  static constexpr float LandedAccelerationToleranceMps2 = 2.0f, LandedGyroRadPerSecond = 0.5f;
+  static constexpr float LandedBlockSeconds = 1.0f, LandedBlockChangeMeters = 1.0f;
   void interruptConfirmation() { boostElapsed_=coastElapsed_=-1; }
   // An ignition being confirmed (from PAD, or from COAST in the bistage machine). Navigation
   // already runs it as BOOST/BOOST 2, so the confirmation delay loses no velocity or attitude
@@ -51,8 +58,10 @@ private:
   float coastVelocityMedian_ = 0;
   recovery::AbortReason abortReason_ = recovery::AbortReason::None;
   Phase phase_ = Phase::Pad;
-  // DESCENT -> LANDED: about 1 g, gyro still and barometer altitude within 1 m for 2 s.
-  float landingStillSeconds_ = 0, landingAltitudeMin_ = 0, landingAltitudeMax_ = 0;
-  bool landingWindowOpen_ = false;
+  // Landing block in progress: elapsed still time and fresh barometer readings; mean of the last block.
+  float landingBlockSeconds_ = 0, landingBlockSum_ = 0, landingPreviousMean_ = 0;
+  unsigned landingBlockCount_ = 0;
+  bool landingHavePrevious_ = false;
+  void restartLanding() { landingBlockSeconds_=landingBlockSum_=0; landingBlockCount_=0; landingHavePrevious_=false; }
 };
 }

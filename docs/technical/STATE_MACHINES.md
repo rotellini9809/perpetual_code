@@ -46,14 +46,23 @@ stateDiagram-v2
 | DESCENT | Landing confirmed (below) | LANDED |
 | LANDED | Any input | LANDED |
 
-**Landing confirmation.** In DESCENT, all of these must hold continuously for at least 2 s:
+**Landing confirmation.** In DESCENT, for two consecutive 1 s blocks (2 s in all):
 
-- `|a - 9.81| < 2 m/s²`;
-- angular rate magnitude `< 0.5 rad/s`;
-- spread between minimum and maximum barometric altitude in the window `< 1 m`.
+- `|a - 9.81| < 2 m/s²` and angular rate magnitude `< 0.5 rad/s` on every cycle;
+- the mean barometric altitude of the second block is within 1 m of the first block's, that is a
+  vertical speed below about 1 m/s.
 
-Any failed check restarts the window. Cycles without a new barometer sample let an open window
-age, but only a fresh barometer sample can confirm LANDED.
+A failed IMU check restarts both blocks; while the speed check fails, each block becomes the
+reference for the next. A block without a fresh barometer sample restarts the confirmation, so
+LANDED needs a working barometer.
+
+**Why block means.** A steady descent under a canopy also reads about 1 g with a still gyro: only
+the vertical speed tells it from landing. Single barometer readings measure it poorly: with the
+simulator's 8.5 Pa of noise (about 0.85 m) they spread about 4 m over 2 s at rest, and the
+earlier 1 m window on raw readings never closed in the Simulink HIL. The mean of a 1 s block
+(about 50 readings) varies by about 0.1 m. The Kalman velocity was not used: after a hard impact
+without a parachute its accelerometer bias estimate is upset, and it stayed above 1 m/s for about
+25 s on the ground.
 
 **Why launch is timed.** A knock on an armed rocket can exceed 3 g: hand shakes on the bench stayed
 above 3 g for 34-57 ms and above 1.5 g for at most 90 ms, and with a 3-sample count (6 ms at

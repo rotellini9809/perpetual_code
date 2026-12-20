@@ -25,7 +25,7 @@ def check_navigation_replay():
         transitions = {}
         for row in actual:
             transitions.setdefault(int(row['phase']), int(row['t_ms']))
-        assert transitions == {0: 0, 1: 8400, 2: 10226, 3: 12553, 4: 30223}, transitions
+        assert transitions == {0: 0, 1: 8400, 2: 10226, 3: 12553, 4: 30176}, transitions
         assert sum(row['baro_updated'] == '1' for row in actual) == 1506
         subprocess.run([sys.executable,str(ROOT/'tools/replay/trim_hoppino.py'),'--check'],check=True,capture_output=True)
         # Compare physical rotations, not Euler components near pitch=-90 degrees.

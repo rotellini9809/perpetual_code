@@ -60,8 +60,8 @@ before rules and outputs run.
 
 - There is no magnetometer and no heading reference.
 - There is no strategy for a degraded or lost sensor beyond rejecting invalid data.
-- The PAD baseline and the landing window only advance on fresh barometer samples, so their
-  timing depends on the barometer rate.
+- The PAD baseline only advances on fresh barometer samples, so its timing depends on the
+  barometer rate. Landing confirmation averages the fresh samples of each 1 s block.
 
 ## Calibration and mounting
 
