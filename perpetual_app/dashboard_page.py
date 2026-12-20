@@ -81,7 +81,7 @@ class DashboardPage(QWidget):
             outputs.addLayout(row(check,status_label,None))
             check.toggled.connect(lambda _:self.render(self.controller.state))
         self.surface_summary=label('','hint'); self.surface_summary.setWordWrap(True); outputs.addWidget(self.surface_summary)
-        self.servo_empty=label('Nessun servo configurato.','hint'); self.servo_empty.setWordWrap(True); outputs.addWidget(self.servo_empty)
+        self.servo_empty=label('','hint'); self.servo_empty.setWordWrap(True); outputs.addWidget(self.servo_empty)
         self.prepare_servos_button=button(t('Prepare selected'),self.prepare_selected_servos,'primary')
         self.prepare_servos_button.setProperty('servoPreparation',True)
         self.release_servos_button=button(t('Release servos'),lambda:self.controller.command('servo release',t('Releasing servos')),'releaseServo')
@@ -214,7 +214,7 @@ class DashboardPage(QWidget):
         pending=any(not prepared & (1<<(channel-1)) for channel in selected)
         self.prepare_servos_button.setEnabled(usable and state.editable if missing else can_prepare and pending)
         pyros=sorted({output['channel'] for rule in plan.rules for output in rule['outputs'] if output['kind']=='pyro'}) if plan else []
-        self.check_pyros_button.setEnabled(usable and arming=='disarmed' and not state.dirty and not state.staged and bool(pyros))
+        self.check_pyros_button.setEnabled(usable and state.owns_control and arming=='disarmed' and not state.dirty and not state.staged and bool(pyros))
         continuity=state.pyro_continuity
         failed=continuity.get('failed_pyro_mask')
         fresh=time.monotonic()<continuity.get('expires_at',0) # Manual checks expire after PYRO_CHECK_VALID_S.

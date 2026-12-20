@@ -10,6 +10,7 @@ from .widgets import label,button,card,row,table,fill_table
 from .i18n import t
 
 SERVO_ROW=4 # Channels table: PYRO 1-4 on rows 0-3, SERVO 1-4 from this row.
+MAX_RULES=8 # Firmware limit (recovery::MaxRules).
 
 
 class RuleTree(QTreeWidget):
@@ -103,6 +104,9 @@ class ConfigurationPage(QWidget):
         for control in (*self.channel_buttons,self.add_rule_button,self.edit_rule_button,self.remove_rule_button,self.surface_button): control.setEnabled(editable)
         self.surface_button.setVisible(state.connected and state.surfaces.get('enabled',False))
         plan=state.local
+        full=plan is not None and len(plan.rules)>=MAX_RULES
+        self.add_rule_button.setEnabled(editable and not full)
+        self.add_rule_button.setToolTip(t('Rule limit reached: at most {count} rules',count=MAX_RULES) if full else '')
         missing=[f'SERVO {i+1}' for i,servo in enumerate(plan.servos) if (plan.assigned('servo',i+1) or plan.surface_channel(i+1)) and not servo['calibrated']] if plan else []
         self.servo_notice.setText(t('{servos}: positions to configure in Channels. Rules can be saved; real arming requires the servos to be configured.',servos=', '.join(missing)))
         self.servo_notice.setVisible(bool(missing))
@@ -182,7 +186,7 @@ class ConfigurationPage(QWidget):
 
     def add_rule(self):
         state=self.controller.state
-        if not state.editable or state.local is None or len(state.local.rules)>=8: return
+        if not state.editable or state.local is None or len(state.local.rules)>=MAX_RULES: return
         rule=dict(id=next_rule_id(state.local,state.base),name='',delay_ms=0,conditions=[],outputs=[])
         dialog=RuleDialog(self,rule,state.local.rules,bistage=state.machine.get('bistage',False))
         if dialog.exec(): plan=state.local.clone(); plan.rules.append(dialog.rule); self.controller.edit_plan(plan)

@@ -53,6 +53,17 @@ REASONS = { # English; error messages use them as they are, the Dashboard checkl
     'DISARM_PROHIBITED_IN_FLIGHT':'Disarm refused during flight', 'NO_DRAFT':'No draft on the board',
     'BLUETOOTH_NOT_READY':'Bluetooth module not ready', 'INVALID_NAME':'Invalid name: up to 4 letters, digits or -',
     'NAME_NOT_VERIFIED':'The Bluetooth module did not confirm the name',
+    'ARMED':'The board is armed: disarm it first',
+    'HARDWARE_CHECKS_UNAVAILABLE':'Output hardware not available on this board: physical checks cannot run',
+    'TIMING_UNAVAILABLE':'Output timer not available on the board',
+    'RULE_REFERENCED':'Rule still used in a condition of another rule or of the control surfaces',
+    'DUPLICATE_RULE_ID':'Rule ID already in use: reload the configuration from the board',
+    'CAPACITY':'Rule limit reached: at most 8 rules',
+    'INVALID_ARGUMENT':'Command or value not accepted by the board',
+    'STORAGE_ERROR':'Configuration memory not available',
+    'SESSION_EXHAUSTED':'Run counter exhausted: restart the board',
+    'IMU_CALIBRATION_UNAVAILABLE':'IMU calibration memory not available',
+    'PROFILE_REQUIRES_NORMAL_MACHINE':'This simulation profile requires the normal state machine',
 }
 
 

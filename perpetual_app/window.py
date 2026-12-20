@@ -194,7 +194,7 @@ class MainWindow(QMainWindow):
         link_up=state in ('connected','waiting'); color='#187f73' if link_up else '#ab6943' if state in ('connecting','disconnecting') else '#8190a2'
         self.link.setStyleSheet(f'color: {color}; background: {"#e7f3ef" if link_up else "#eef2f6"};')
         transport=snapshot.get('transport')
-        self.transport.setText(({'usb':'USB','bluetooth':'Bluetooth','serial':'Seriale'}.get(transport,transport)+' · '+snapshot.get('port','')) if transport else 'USB / Bluetooth · —')
+        self.transport.setText(({'usb':'USB','bluetooth':'Bluetooth','serial':t('Serial')}.get(transport,transport)+' · '+snapshot.get('port','')) if transport else 'USB / Bluetooth · —')
         busy=self.controller.connection_busy
         self.connect_button.setText(t('Disconnect') if link_up and not busy else t('Connect'))
         self.connect_button.setEnabled(not busy and state!='disconnecting' and not self._closing)
@@ -216,7 +216,7 @@ class MainWindow(QMainWindow):
         self.render_connection(state.connection)
         arming=state.status.get('arming_state','—')
         arming_display=arming if connected else 'unknown'
-        self.arming_state.setText({'disarmed':'DISARMED','armed':'ARMED','arming':'ARMING','preparing':t('Preparing memory'),'closing':'CLOSING'}.get(arming_display,'—'))
+        self.arming_state.setText({'disarmed':'DISARMED','armed':'ARMED','arming':'ARMING','preparing':'PREPARING','closing':'CLOSING'}.get(arming_display,'—'))
         if self.arming_state.property('state')!=arming_display:
             self.arming_state.setProperty('state',arming_display)
             self.arming_state.style().unpolish(self.arming_state); self.arming_state.style().polish(self.arming_state)

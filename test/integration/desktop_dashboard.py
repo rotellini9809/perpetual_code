@@ -84,7 +84,7 @@ def check_orientation_and_pyros(app,wait):
         saved_status=deepcopy(controller.state.status)
         controller.state.status['arming_state']='preparing'
         window.render()
-        assert window.arming_state.text()=='Preparazione memoria'
+        assert window.arming_state.text()=='PREPARING'
         assert window.dashboard_page.arm_button.isEnabled()
         with patch.object(controller,'command') as command:
             window.dashboard_page.toggle_arming()

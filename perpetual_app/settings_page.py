@@ -78,8 +78,8 @@ class SettingsPage(QWidget):
         self.language_apply.setEnabled(False)
         body.addLayout(row(self.language,None))
         hint=label(t('The new language is applied when Perpetual restarts. Error messages stay in English.'),'hint'); hint.setWordWrap(True); body.addWidget(hint)
-        actions=[(t('Factory reset'),t('Deletes rules, servo positions and orientation.'),
-                  t('Recorded flights are kept.'),t('Reset'),False),
+        actions=[(t('Factory reset'),t('Restores the board to its default settings.'),
+                  t('Recorded flights, the IMU calibration and the Bluetooth name are kept.'),t('Reset'),False),
                  (t('Format memory'),t('Deletes all recorded flights and frees the space.'),
                   t('The configuration is kept.'),t('Format'),True)]
         for title,description,preserved,caption,format_memory in actions:
@@ -187,7 +187,7 @@ class SettingsPage(QWidget):
     def confirm_maintenance(self,format_memory):
         title=t('Format memory') if format_memory else t('Reset to factory settings')
         text=(t('Permanently delete all recorded flights? The configuration is kept.') if format_memory else
-              t('Delete rules and servo positions and reset the orientation, including unapplied changes? The flight memory is not erased.'))
+              t('Restore the board to its default settings? Unapplied changes are lost too. Recorded flights, the IMU calibration and the Bluetooth name are kept.'))
         if QMessageBox.question(self,title,text,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
             self.controller.maintenance(format_memory)
 

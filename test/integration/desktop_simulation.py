@@ -57,6 +57,12 @@ def check_simulation_and_arming(app,wait):
         # Held servo PWM is not an armed run: all idle settings stay available.
         assert window.settings_page.factory_reset_button.isEnabled() and window.settings_page.format_memory_button.isEnabled()
         assert window.configuration_page.add_rule_button.isEnabled() and window.dashboard_page.check_pyros_button.isEnabled()
+        # At the firmware's 8 rules, + New rule is disabled instead of silently doing nothing.
+        kept=controller.state.local; full=kept.clone()
+        full.rules+=[dict(id=100+i,name=f'r{i}',delay_ms=0,conditions=[],outputs=[]) for i in range(8-len(full.rules))]
+        controller.state.local=full; window.render()
+        assert not window.configuration_page.add_rule_button.isEnabled() and '8' in window.configuration_page.add_rule_button.toolTip()
+        controller.state.local=kept; window.render(); assert window.configuration_page.add_rule_button.isEnabled()
         window.settings_page.orientation_panel.axis.setCurrentIndex(window.settings_page.orientation_panel.axis.findData('-X')); window.render()
         assert window.settings_page.orientation_panel.axis.isEnabled() and window.settings_page.orientation_panel.save.isEnabled()
         assert backend.prepared_mask
