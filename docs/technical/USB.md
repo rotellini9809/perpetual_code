@@ -239,7 +239,7 @@ restarts the module, so a Bluetooth link drops for a few seconds. Errors: `INVAL
 in `rename`.
 
 A module left at another baud rate can be recovered with the `BLUETOOTH_NAME_TEST` firmware; see
-[Bluetooth diagnostics](../testing/BLUETOOTH.md), which also covers connection errors and lost replies. Module settings are independent of a factory reset of the
+[Bluetooth diagnostics](../testing/README.md#bluetooth-diagnostics), which also covers connection errors and lost replies. Module settings are independent of a factory reset of the
 flight configuration. The module's internal buffer size is not documented, so
 `uart_rx_overflows` only counts overflows inside the MCU. See the
 [JDY-34 manual](../datasheets/JDY-34%20High%20Speed%20Dual-mode%20Bluetooth%20User%20Manual-V1.3.pdf).

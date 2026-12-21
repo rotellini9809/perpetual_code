@@ -53,7 +53,7 @@ recorded run and power cycling are not covered.
 ### Bluetooth link quality - December 2026
 
 Bench work on one board, with Windows PCs labelled A to E and one Android phone. Procedures:
-[Bluetooth diagnostics](BLUETOOTH.md).
+[Bluetooth diagnostics](README.md#bluetooth-diagnostics).
 
 **Lost replies, 12-19 December.** On other PCs the app lost replies, starting with the first large
 one (`status`, about 700 B), then the link dropped. The board received every request, including the

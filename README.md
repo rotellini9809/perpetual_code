@@ -314,7 +314,7 @@ Start from the [documentation map](docs/README.md). To learn the desktop app, re
 **Testing and validation**
 
 - [Test guide and on-board diagnostics](docs/testing/README.md)
-- [Bluetooth diagnostics](docs/testing/BLUETOOTH.md)
+- [Bluetooth diagnostics](docs/testing/README.md#bluetooth-diagnostics)
 - [Simulation and replay](docs/testing/SIMULATION.md)
 - [Recording, download and timing](docs/testing/RECORDING.md)
 - [Validation records](docs/testing/VALIDATION.md)
