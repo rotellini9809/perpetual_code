@@ -166,30 +166,7 @@ void startup(Jdy34Link &link, uint32_t start, bool connected = false, const std:
   line(link,mtu,start+820); assert(!link.poll(start+920));
   assert(link.ready() && link.connected()==connected && !strcmp(link.error(),"None") && link.mtu()==1);
 }
-// First startup of a power-up, no radio link: queries, then one AT+RESET. The module announces its boot.
-void primed(Jdy34Link &link) {
-  link.begin(0); link.poll(250); line(link,"OK",260); link.poll(360); line(link,"+JDY-34-SPP-BLE-V1.52",370);
-  link.poll(470); line(link,"+BTMODE=1",480); link.poll(580); line(link,"+ENLOG=1",590); link.poll(690); line(link,"+NAME:Perpetual",700);
-  link.poll(800); for(unsigned i=0;i<8;++i) line(link,"+STAT="+std::to_string(i)+",0",810); line(link,"+OK",810);
-  assert(!strcmp(link.poll(910),"AT+RESET\r\n") && !link.ready() && !strcmp(link.stageName(),"BootReset"));
-}
-void bootReset() {
-  // The module keeps answering for a while after accepting the reset: nothing is asked before +START=OK.
-  Jdy34Link link; primed(link); line(link,"+OK",920);
-  assert(!link.poll(1020) && !link.poll(3000) && !link.ready() && !strcmp(link.stageName(),"Settle"));
-  line(link,"+START=OK",3200); assert(!link.poll(3449)); startup(link,3450); // Checked again, without a second reset.
-  line(link,"+START=OK",9000); assert(!link.ready()); startup(link,9250); // A module that restarts by itself: queries only.
-  // A lost reply, or a boot that is never announced, does not stop Bluetooth.
-  Jdy34Link lost; primed(lost); assert(!lost.poll(1910) && !lost.poll(1910+3999)); startup(lost,1910+4000);
-  Jdy34Link early; primed(early); line(early,"+START=OK",915); // Announced while the reply is still awaited: asked again after the settle.
-  assert(!early.poll(1910) && !early.poll(5909)); startup(early,5910);
-  Jdy34Link refused; primed(refused); line(refused,"+ERROR",920);
-  assert(!strcmp(refused.poll(1020),"AT+MTU\r\n")); line(refused,"+MTU=1",1030); assert(!refused.poll(1130) && refused.ready());
-  // Never under a live radio link, not even at a later startup of the same power-up.
-  Jdy34Link busy; busy.begin(0); startup(busy,250,true); assert(busy.connected());
-  line(busy,"+START=OK",5000); startup(busy,5250);
-}
-// Startup up to the AT+MTU query, with no radio link; the module was already restarted in this power-up.
+// Startup up to the AT+MTU query, with no radio link.
 void untilMtu(Jdy34Link &link) {
   link.begin(0); link.poll(250); line(link,"OK",260); link.poll(360); line(link,"+JDY-34-SPP-BLE-V1.52",370);
   link.poll(470); line(link,"+BTMODE=1",480); link.poll(580); line(link,"+ENLOG=1",590); link.poll(690); line(link,"+NAME:Perpetual",700);
@@ -198,26 +175,26 @@ void untilMtu(Jdy34Link &link) {
 }
 void mtu() {
   // Factory MTU0: set MTU1 once, read it back, then serve. No module restart.
-  Jdy34Link link; primed(link); untilMtu(link); line(link,"+MTU=0",920);
+  Jdy34Link link; untilMtu(link); line(link,"+MTU=0",920);
   assert(!strcmp(link.poll(1020),"AT+MTU1\r\n") && link.mtu()==0); line(link,"+OK",1030);
   assert(!strcmp(link.poll(1130),"AT+MTU\r\n")); line(link,"+MTU=1",1140);
   assert(!link.poll(1240) && link.ready() && link.mtu()==1 && !strcmp(link.error(),"None"));
   // A module that keeps MTU0 still serves, and a restart in the same power-up never writes it again.
-  Jdy34Link stubborn; primed(stubborn); untilMtu(stubborn); line(stubborn,"+MTU=0",920); stubborn.poll(1020); line(stubborn,"+OK",1030);
+  Jdy34Link stubborn; untilMtu(stubborn); line(stubborn,"+MTU=0",920); stubborn.poll(1020); line(stubborn,"+OK",1030);
   stubborn.poll(1130); line(stubborn,"+MTU=0",1140); assert(!stubborn.poll(1240) && stubborn.ready() && stubborn.mtu()==0);
   untilMtu(stubborn); line(stubborn,"+MTU=0",920); assert(!stubborn.poll(1020) && stubborn.ready() && stubborn.mtu()==0);
   // The write is sent once: a lost or rejected reply ends startup with the module's MTU.
-  Jdy34Link lost; primed(lost); untilMtu(lost); line(lost,"+MTU=0",920); assert(!strcmp(lost.poll(1020),"AT+MTU1\r\n"));
+  Jdy34Link lost; untilMtu(lost); line(lost,"+MTU=0",920); assert(!strcmp(lost.poll(1020),"AT+MTU1\r\n"));
   assert(!lost.poll(2020) && lost.ready() && lost.mtu()==0);
-  Jdy34Link rejected; primed(rejected); untilMtu(rejected); line(rejected,"+MTU=0",920); rejected.poll(1020); line(rejected,"+ERROR",1030);
+  Jdy34Link rejected; untilMtu(rejected); line(rejected,"+MTU=0",920); rejected.poll(1020); line(rejected,"+ERROR",1030);
   assert(!rejected.poll(1130) && rejected.ready() && !strcmp(rejected.error(),"None"));
   // A module without AT+MTU (silent or +ERROR) still serves, MTU unknown.
-  Jdy34Link silentMtu; primed(silentMtu); untilMtu(silentMtu);
+  Jdy34Link silentMtu; untilMtu(silentMtu);
   assert(!strcmp(silentMtu.poll(1910),"AT+MTU\r\n") && !strcmp(silentMtu.poll(2910),"AT+MTU\r\n") && !silentMtu.poll(3910));
   assert(silentMtu.ready() && silentMtu.mtu()==-1);
-  Jdy34Link old; primed(old); untilMtu(old); line(old,"+ERROR",920); assert(!old.poll(1020) && old.ready() && old.mtu()==-1);
+  Jdy34Link old; untilMtu(old); line(old,"+ERROR",920); assert(!old.poll(1020) && old.ready() && old.mtu()==-1);
   // A malformed value is not a reply.
-  Jdy34Link odd; primed(odd); untilMtu(odd); line(odd,"+MTU=2",920); line(odd,"+MTU=10",925); assert(!strcmp(odd.poll(1910),"AT+MTU\r\n"));
+  Jdy34Link odd; untilMtu(odd); line(odd,"+MTU=2",920); line(odd,"+MTU=10",925); assert(!strcmp(odd.poll(1910),"AT+MTU\r\n"));
   // Never written under a live radio link: it stays MTU0 until the next power-up.
   Jdy34Link busy; busy.begin(0); busy.poll(250); line(busy,"OK",260); busy.poll(360); line(busy,"+JDY-34-SPP-BLE-V1.52",370);
   busy.poll(470); line(busy,"+BTMODE=1",480); busy.poll(580); line(busy,"+ENLOG=1",590); busy.poll(690); line(busy,"+NAME:Perpetual",700);
@@ -249,8 +226,8 @@ void factorySetup() {
   assert(!link.poll(now) && link.uartBaud()==Jdy34Link::UartBaud); // The module already switched to 230400.
   assert(!link.poll(now+99) && !strcmp(link.poll(now+100),"AT+RESET\r\n")); line(link,"OK",now+110);
   assert(!link.poll(now+210) && link.configured() && !link.ready());
-  assert(!link.poll(now+210+3999)); // Module reboot.
-  startup(link,now+210+4000,false,std::string("+NAME:JDY-34\0\0" "31",16)); // Factory NUL padding before the reset applies.
+  assert(!link.poll(now+210+1499)); // Module reboot.
+  startup(link,now+210+1500,false,std::string("+NAME:JDY-34\0\0" "31",16)); // Factory NUL padding before the reset applies.
   assert(!strcmp(link.name(),"JDY-34"));
   // A live radio link is never reconfigured, and a module that is not a JDY-34 is left alone.
   Jdy34Link busy; busy.begin(0); assert(silent(busy,250)); busy.poll(4350); line(busy,"+OK",4360);
@@ -271,7 +248,7 @@ void factorySetup() {
   assert(!strcmp(lossy.poll(1580),"AT+ENLOG\r\n")); line(lossy,"+ENLOG=1",1590);
   assert(!strcmp(lossy.poll(1690),"AT+NAME\r\n") && !lossy.ready());
   // A module that answered at 230400 is configured: a later silent restart never tries 9600.
-  Jdy34Link known; primed(known); boot(known); known.begin(20000); for (unsigned i=0;i<4;++i) known.poll(20250+1000*i);
+  Jdy34Link known; boot(known); known.begin(20000); for (unsigned i=0;i<4;++i) known.poll(20250+1000*i);
   assert(!known.poll(24250) && !strcmp(known.error(),"NO_RESPONSE") && known.uartBaud()==Jdy34Link::UartBaud);
 }
 void renaming() {
@@ -295,7 +272,7 @@ void renaming() {
   assert(!strcmp(link.poll(2590),"AT+NAMB\r\n")); line(link,"+NAMB=Perpetual-A1_BLE",2600);
   assert(!strcmp(link.poll(2700),"AT+RESET\r\n") && !strcmp(link.renameState(),"OK")); line(link,"OK",2710);
   const auto epoch=link.epoch(); assert(!link.poll(2810) && link.epoch()!=epoch); // Restart drops the link.
-  assert(!link.poll(2810+3999)); startup(link,2810+4000,false,"+NAME:Perpetual-A1");
+  assert(!link.poll(2810+1499)); startup(link,2810+1500,false,"+NAME:Perpetual-A1");
   assert(!strcmp(link.name(),"Perpetual-A1"));
   // A write that cannot be read back recovers the link and reports why.
   assert(!link.requestName("default")); link.startRename(9000);
@@ -309,7 +286,7 @@ void renaming() {
   assert(!strcmp(link.renameState(),"NO_RESPONSE") && !link.ready());
 }
 void run() {
-  Jdy34Link link; primed(link); boot(link);
+  Jdy34Link link; boot(link);
   assert(!line(link,"ping",1000)); // No application execution without a radio connection.
   const auto before=link.epoch();
   assert(!line(link,"+CONNECTED>>0xBC38987177C5,1\r",1010));
@@ -363,8 +340,8 @@ void run() {
   line(link,"+BTMODE=1",480); link.poll(580); line(link,"+ENLOG=1",590); assert(!strcmp(link.poll(690),"AT+NAME\r\n"));
   assert(!strcmp(link.poll(1690),"AT+NAME\r\n") && !strcmp(link.poll(2690),"AT+NAME\r\n"));
   assert(!strcmp(link.poll(3690),"AT+STAT\r\n") && !link.name()[0]);
-  factorySetup(); renaming(); mtu(); bootReset();
-  puts("Bluetooth link passed: nonblocking startup, name, factory setup, verified rename, MTU1 check, boot restart, single-link checks, snapshot/notifications, reconnect, reset, overflow and binary-safe framing.");
+  factorySetup(); renaming(); mtu();
+  puts("Bluetooth link passed: nonblocking startup, name, factory setup, verified rename, MTU1 check, single-link checks, snapshot/notifications, reconnect, reset, overflow and binary-safe framing.");
 }
 }
 

@@ -30,7 +30,7 @@ bool Jdy34Link::boardName(const char *suffix, char *name, std::size_t capacity) 
 void Jdy34Link::begin(uint32_t now, uint32_t settleMs) {
   stage_ = Stage::Settle; stageSinceMs_ = now; holdMs_ = settleMs; awaitingReply_ = replyMatched_ = statusAcked_ = discardLine_ = false;
   connectedChannels_ = knownChannels_ = attempts_ = 0; lineLength_ = completedLength_ = notificationLength_ = 0; error_ = "STARTING"; ++epoch_;
-  name_[0] = 0; mtu_ = -1; restarting_ = false;
+  name_[0] = 0; mtu_ = -1;
 }
 void Jdy34Link::fail(const char *error, uint32_t now) {
   if (renaming()) { renameState_ = error; begin(now); return; } // The module was not restarted: recover the link.
@@ -40,7 +40,7 @@ void Jdy34Link::fail(const char *error, uint32_t now) {
 const char *Jdy34Link::stageName() const {
   static const char *const names[] = {"Settle","Handshake","Version","Mode","Notifications","Name","Status","Ready","Failed",
     "SetupHandshake","SetupVersion","SetupStatus","SetupName","SetupBleName","SetupMode","SetupNotifications","SetupBaud","SetupReset",
-    "RenameHandshake","RenameName","RenameBleName","RenameCheckName","RenameCheckBleName","RenameReset","Mtu","MtuSet","BootReset"};
+    "RenameHandshake","RenameName","RenameBleName","RenameCheckName","RenameCheckBleName","RenameReset","Mtu","MtuSet"};
   return names[unsigned(stage_ == Stage::Failed ? failedAt_ : stage_)];
 }
 void Jdy34Link::connections(uint8_t mask) {
@@ -53,7 +53,7 @@ void Jdy34Link::overflow() {
 const char *Jdy34Link::poll(uint32_t now) {
   if (stage_ == Stage::Ready || stage_ == Stage::Failed) return nullptr;
   if (!awaitingReply_ && uint32_t(now-stageSinceMs_) < holdMs_) return nullptr;
-  if (stage_ == Stage::Settle) { stage_ = Stage::Handshake; restarting_ = false; }
+  if (stage_ == Stage::Settle) stage_ = Stage::Handshake;
   if (awaitingReply_) {
     const bool snapshot = stage_ == Stage::Status || stage_ == Stage::SetupStatus;
     const bool complete = replyMatched_ && (!snapshot || (knownChannels_ == 255 && statusAcked_));
@@ -71,20 +71,16 @@ const char *Jdy34Link::poll(uint32_t now) {
 }
 bool Jdy34Link::advance(uint32_t now) {
   switch (stage_) {
-    case Stage::Status:
-      // Restart the module once per power-up, and never under a live radio link.
-      stage_ = bootResetDone_ || connectedChannels_ ? Stage::Mtu : Stage::BootReset;
-      bootResetDone_ = true; attempts_ = 0; return true;
-    case Stage::BootReset: restarted(now); return false;
+    case Stage::Status: stage_ = Stage::Mtu; attempts_ = 0; return true;
     case Stage::Mtu:
       // Set MTU1 at most once per power-up, and never under a live radio link.
       if (mtu_ == 1 || mtuSetTried_ || connectedChannels_) { finishStartup(); return false; }
       mtuSetTried_ = true; stage_ = Stage::MtuSet; attempts_ = 0; return true;
     case Stage::MtuSet: stage_ = Stage::Mtu; attempts_ = 0; return true; // Read it back.
     case Stage::SetupBaud: uartBaud_ = UartBaud; stage_ = Stage::SetupReset; wait(now,100); return false; // The module switched already.
-    case Stage::SetupReset: configured_ = true; restarted(now); return false;
+    case Stage::SetupReset: configured_ = true; begin(now,RestartSettleMs); return false;
     case Stage::RenameCheckBleName: renameState_ = "OK"; stage_ = Stage::RenameReset; return true; // Names apply after a restart.
-    case Stage::RenameReset: restarted(now); return false;
+    case Stage::RenameReset: begin(now,RestartSettleMs); return false;
     default:
       if (stage_ == Stage::Handshake && uartBaud_ == UartBaud) setupTried_ = true; // A configured module: never set up again.
       stage_ = Stage(unsigned(stage_)+1); attempts_ = 0; return true;
@@ -110,8 +106,8 @@ bool Jdy34Link::timedOut(uint32_t now) {
       break;
     case Stage::Name: name_[0] = 0; stage_ = Stage::Status; attempts_ = 0; return true; // The name is informative only.
     case Stage::Mtu: case Stage::MtuSet: finishStartup(); return false; // Works with the module's MTU, as before.
-    case Stage::SetupReset: configured_ = true; restarted(now); return false; // It may restart before replying.
-    case Stage::RenameReset: case Stage::BootReset: restarted(now); return false;
+    case Stage::SetupReset: configured_ = true; begin(now,RestartSettleMs); return false; // It may restart before replying.
+    case Stage::RenameReset: begin(now,RestartSettleMs); return false;
     default: break;
   }
   fail("NO_RESPONSE",now); return false;
@@ -132,7 +128,7 @@ const char *Jdy34Link::request() {
     case Stage::SetupMode: return "AT+BTMODE1\r\n"; // SPP or BLE, one link at a time.
     case Stage::SetupNotifications: return "AT+ENLOG1\r\n";
     case Stage::SetupBaud: return "AT+BAUDA\r\n";
-    case Stage::SetupReset: case Stage::RenameReset: case Stage::BootReset: return "AT+RESET\r\n";
+    case Stage::SetupReset: case Stage::RenameReset: return "AT+RESET\r\n";
     case Stage::RenameName: std::snprintf(requestBuffer_,sizeof(requestBuffer_),"AT+NAME%s\r\n",requestedName_); return requestBuffer_;
     case Stage::RenameBleName: std::snprintf(requestBuffer_,sizeof(requestBuffer_),"AT+NAMB%s_BLE\r\n",requestedName_); return requestBuffer_;
     default: return nullptr;
@@ -144,7 +140,6 @@ void Jdy34Link::reply(const char *text, bool printable, uint32_t now) {
   if (!printable && !nameStage) return;
   if (!std::strcmp(text,"+ERROR") || !std::strcmp(text,"ERROR")) {
     if (stage_ == Stage::Mtu || stage_ == Stage::MtuSet) { awaitingReply_ = false; finishStartup(); return; } // Optional step.
-    if (stage_ == Stage::BootReset) { awaitingReply_ = false; stage_ = Stage::Mtu; attempts_ = 0; return; } // Serves without it.
     fail("MODULE_REJECTED",now); return;
   }
   replyReceivedMs_ = now;
@@ -191,7 +186,7 @@ void Jdy34Link::reply(const char *text, bool printable, uint32_t now) {
 bool Jdy34Link::event(const char *line, uint32_t now) {
   if (!std::strcmp(line,"+START=OK")) {
     // The module (re)booted: check it again, also after giving up on a slow boot.
-    if (ready() || stage_ == Stage::Failed || restarting_) begin(now);
+    if (ready() || stage_ == Stage::Failed) begin(now);
     return true;
   }
   unsigned id = 0;
