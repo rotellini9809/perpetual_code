@@ -107,6 +107,17 @@ board's 3.3 V, within the 2.1-3.6 V that the datasheet of the same 25-pad module
 pad 12) gives; the JDY-34 manual's 3.6-6 V applies to its 6-pin carrier board. Not yet tested:
 distance, a second PC, and the module's supply under load.
 
+**What the PC's adapter does, 21 December.** The adapter's HCI traffic was captured with Microsoft's
+Bluetooth Virtual Sniffer (`btvs.exe -Mode Wireshark` from the Bluetooth Test Platform 1.14, run as
+administrator; the stream on TCP port 24352 is a pcap file) during 20 attempts 5 s apart with MAIN;
+11 connected. Every attempt was a single `Create_Connection` with page scan repetition mode R1 and a
+valid clock offset from the previous connection, and no other radio activity was requested. Every
+failure ended with `Connection_Complete` status `0x04` (page timeout) exactly 5.12 s later; the
+successes completed after 0.2 to 4.9 s. With R1 and a known clock offset a device that scans
+normally answers within about 1.3 s. The PC therefore calls correctly for the full timeout, and the
+module answers late or not at all: the cause is on the board side (the module's scanning or the
+radio path), not the PC.
+
 ### Desktop app - 20 and 21 October 2026
 
 The Qt app connected automatically (USB first, then paired Bluetooth), ran and displayed the
