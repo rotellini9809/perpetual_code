@@ -300,7 +300,8 @@ is shown and a transcript is saved under `.pio`. From a serial terminal at 11520
 restores the module's factory settings (`AT+DEFAULT`: 9600 baud, names `JDY-34`, MTU0) with no radio
 link, restarts it and reads them back; send `at AT` first, because the module often ignores the first
 request after a quiet period. Then flash MAIN, which sets the module up again (`Perpetual`, 230400,
-MTU1), and pair the computer again.
+MTU1), and pair the computer again. `module btmode 1|3` switches between SPP or BLE (1, required by MAIN)
+and SPP only (3) for bench comparisons; it restarts the module, and Windows then has to pair again.
 
 **Raw UART and wireless echo (`-D BLUETOOTH_TEST`).** Probes the module at the usual rates with
 read-only AT commands, then echoes over the radio: from a phone Bluetooth terminal, `ping`
