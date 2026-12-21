@@ -4,6 +4,9 @@ from device_client import DeviceConnection
 from .ports import Port, enumerate_ports, candidates
 from .i18n import t
 
+BLUETOOTH_UNREACHABLE=('Board not reachable over Bluetooth. Check that it is on and nearby and that Bluetooth is on in Windows, '
+    'then turn the board off and on and press Connect. If it still fails, remove the board from the Windows Bluetooth devices and pair it again')
+
 
 class ConnectionSession(QObject):
     changed = Signal(object, str, object)
@@ -97,6 +100,8 @@ class ConnectionSession(QObject):
         raw=str(error); text=raw
         if isinstance(error,PermissionError) or any(marker in raw.casefold() for marker in ('access is denied','accesso negato','permissionerror')):
             text='Port busy or access denied: close Serial Monitor and the other apps using this port'
+        elif self._candidate.transport=='bluetooth' and any(marker in raw.casefold() for marker in ('could not open port','write timeout')):
+            text=BLUETOOTH_UNREACHABLE # Windows error 121, 1231…: the raw text stays in the console.
         elif isinstance(error,TimeoutError):
             text='No response from the board: check the power supply and the MAIN firmware'
         self._failures.append(self._candidate.label+': '+text)

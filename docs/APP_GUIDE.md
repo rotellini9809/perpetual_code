@@ -348,6 +348,7 @@ Download any flight you want to keep **before** formatting.
 | Problem | What to do |
 |---|---|
 | The app doesn't find the board | Check the USB cable and close the PlatformIO Serial Monitor or any other program using the port, then press **Connect**. Over Bluetooth, make sure the board is paired in Windows |
+| "Board not reachable over Bluetooth" | Check that the board is on and nearby and that Bluetooth is on in Windows. Turn the board off and on, wait about 10 seconds and press **Connect**. If it still fails, remove the board from the Windows Bluetooth devices and pair it again. Connect from one computer at a time |
 | ARM stays faded | Read the **Preflight checks** list on the Dashboard, fix each item and press **Recheck** |
 | "Pyro channel continuity to check" | Connect the igniters to the channels used by your rules and press **Check pyro continuity** |
 | A servo shows "To configure" | Set its positions in **Configuration → Channels** ([step 4](#step-4--set-the-servo-positions)) |

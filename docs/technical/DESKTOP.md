@@ -105,7 +105,9 @@ whose name looks like a Perpetual or JDY-34 module. The last verified identity o
 is preferred; if several equal candidates remain, the user chooses. The app never pairs devices.
 
 At startup the app makes one quiet automatic attempt: its failures are not shown. Manual
-attempts, errors after a successful handshake and link loss are shown. A missing reply to a
+attempts, errors after a successful handshake and link loss are shown: the badge turns red, with the
+reason in its tooltip and below the connection bar. When Windows cannot open the Bluetooth port, the
+app says what to do and keeps the raw system error in the Console. A missing reply to a
 read-only command is first recovered by resending the same numbered request
 ([lost replies](USB.md#connecting-from-a-pc)); only when that fails too is the link reported lost.
 Commands that change the board are never resent. There is no periodic retry, no reconnect after loss and no replay of a command

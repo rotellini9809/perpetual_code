@@ -187,12 +187,14 @@ class MainWindow(QMainWindow):
     def render_connection(self,snapshot):
         names={'disconnected':t('Disconnected'),'connecting':t('Connecting'),'connected':t('Connected'),'waiting':t('Connected'),
                'disconnecting':t('Disconnecting'),'unresponsive':t('No response'),'error':t('Connection error')}
-        view=(snapshot.get('state'),snapshot.get('transport'),snapshot.get('port'),snapshot.get('identity'),self.controller.connection_busy,self.controller.connection is None,self._closing)
+        view=(snapshot.get('state'),snapshot.get('transport'),snapshot.get('port'),snapshot.get('identity'),self.controller.connection_busy,self.controller.connection is None,self._closing,self.controller.state.error)
         if view==getattr(self,'_connection_view',None): return
         self._connection_view=view
         state=snapshot['state']; self.link.setText('●  '+names.get(state,state))
-        link_up=state in ('connected','waiting'); color='#187f73' if link_up else '#ab6943' if state in ('connecting','disconnecting') else '#8190a2'
-        self.link.setStyleSheet(f'color: {color}; background: {"#e7f3ef" if link_up else "#eef2f6"};')
+        link_up=state in ('connected','waiting'); failed=state in ('error','unresponsive')
+        color='#187f73' if link_up else '#b14d40' if failed else '#ab6943' if state in ('connecting','disconnecting') else '#8190a2'
+        self.link.setStyleSheet(f'color: {color}; background: {"#e7f3ef" if link_up else "#f8e9e6" if failed else "#eef2f6"};')
+        self.link.setToolTip(self.controller.state.error if failed else '')
         transport=snapshot.get('transport')
         self.transport.setText(({'usb':'USB','bluetooth':'Bluetooth','serial':t('Serial')}.get(transport,transport)+' · '+snapshot.get('port','')) if transport else 'USB / Bluetooth · —')
         busy=self.controller.connection_busy

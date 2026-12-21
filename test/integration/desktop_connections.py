@@ -112,6 +112,9 @@ def check_connections(app,wait):
             links[4].finish_close(); wait(lambda:not controller.connection_busy)
             assert controller.connection is None and window.connect_button.isEnabled()
             assert 'Port busy' in controller.state.error and 'No response' in controller.state.error
+            # The badge turns red and carries the reason.
+            assert window.link.text().endswith('Errore di connessione') and '#b14d40' in window.link.styleSheet()
+            assert window.link.toolTip()==controller.state.error
             # A pending open/handshake can still be stopped by closing the app.
             window.connect_button.click(); wait(lambda:len(links)==6)
             controller.disconnect(); links[5].finish_close(); links[5].succeed()
@@ -154,6 +157,20 @@ def check_connections(app,wait):
             if not links[-1].closed.done(): links[-1].finish_close()
             wait(controller.can_close)
         controller.shutdown()
+
+    # A radio port that cannot be opened says what to do; the raw Windows text goes to the console only.
+    for raw in ("could not open port 'COM44': OSError(22, 'Periodo di timeout del semaforo scaduto.', None, 121)",'Write timeout'):
+        for port,plain in ((radio,True),(usb,False)):
+            links.clear(); errors=[]
+            controller=Controller(make,lambda port=port:[port]); controller.refresh=lambda:None
+            controller.logged.connect(lambda kind,text:errors.append(text) if kind=='error' else None)
+            try:
+                controller.connect_auto(); wait(lambda:len(links)==1)
+                links[0].ready.set_exception(OSError(raw)); wait(lambda:links[0].close_called)
+                links[0].finish_close(); wait(controller.can_close)
+                assert ('turn the board off and on' in controller.state.error)==plain and (raw in controller.state.error)!=plain
+                assert any(raw in text for text in errors)
+            finally: controller.shutdown()
 
     # Ambiguous boards need an explicit choice; no random first port is opened.
     other=Port('COM45','usb','usb:other','RP2350',True); choices=[]; links.clear()
