@@ -420,10 +420,16 @@ mode.
 
 From the December 2026 bench work on one board ([details](VALIDATION.md#bluetooth-link-quality---december-2026)):
 the missed connections (error 121) were not caused by MAIN's firmware, the MTU, the module's saved
-settings, BLE sharing the radio (mode 3), restarting the module, the antenna layout, or how long
-the module was left alone before the attempt. Still
-open: signal strength, the module hardware or its supply under load, and the PC's adapter. The next
-tests are the acceptance count at 10 cm and at 2 m, and from a second PC.
+settings, BLE sharing the radio (mode 3), restarting the module, the antenna layout, how long
+the module was left alone before the attempt, the supply voltage (3.3 V is within the module's
+2.1-3.6 V), or the PC: a capture of the PC's adapter shows it calling correctly for the full 5.12 s
+page timeout while the module does not answer. Still open: the module's supply under load, the
+radio path, and the module itself. Next tests, in order:
+
+1. An oscilloscope on C22 (the module's 3.3 V at pads 12 and 13) during connection attempts every
+   5 s: dips or ripple when the module transmits.
+2. The acceptance count at 10 cm and at 2 m, and with the board turned over.
+3. Another module or board.
 
 ## Live sensor acquisition timing
 
