@@ -420,7 +420,8 @@ mode.
 
 From the December 2026 bench work on one board ([details](VALIDATION.md#bluetooth-link-quality---december-2026)):
 the missed connections (error 121) were not caused by MAIN's firmware, the MTU, the module's saved
-settings, BLE sharing the radio (mode 3), restarting the module, or the antenna layout. Still
+settings, BLE sharing the radio (mode 3), restarting the module, the antenna layout, or how long
+the module was left alone before the attempt. Still
 open: signal strength, the module hardware or its supply under load, and the PC's adapter. The next
 tests are the acceptance count at 10 cm and at 2 m, and from a second PC.
 

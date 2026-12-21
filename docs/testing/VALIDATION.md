@@ -84,8 +84,27 @@ used. Changing the module's mode invalidated the PC's pairing: Windows logged re
 authentication (events 16 and 37) and error 1231 until it paired again. The PCB layout around the
 module was checked: the antenna end sits at the board edge with a keepout on all four copper
 layers, and C22 (100 nF) decouples the module's supply pins about 2 mm away. The app now retries
-for up to a minute; with retries it connected 5 times out of 5. Not yet tested: distance, a second
-PC, and the module's supply under load.
+for up to a minute; with retries it connected 5 times out of 5.
+
+**Quiet time before a connection, 21 December.** To check whether a module left alone accepts more
+connections, 50 attempts on `BLUETOOTH_NAME_TEST` were spaced 2, 5, 10, 30 or 60 s after the end of
+the previous attempt (10 each, in shuffled order, after a minute of rest):
+
+| Quiet time | Accepted |
+|---|---|
+| 2 s | 8 of 10 |
+| 5 s | 6 of 10 |
+| 10 s | 5 of 10 |
+| 30 s | 4 of 10 |
+| 60 s | 4 of 10 |
+
+Waiting did not help. The 2 s result is misleading: within 2 s of a successful connection Windows
+still holds the radio link, so 6 of those 8 connected in 0.3-0.7 s with no new call to the module.
+Without those quick reconnections, 20 of 43 calls were accepted, at any spacing. Accepted calls
+took between 1.8 and 5.7 s, spread evenly, as if the module listened for calls for only part of
+the time and the PC's 5.12 s search caught it about half the time. The module is powered from the
+board's 3.3 V; the manual gives 3.6-6 V for the VCC pin of the 6-pin version of the module. Not
+yet tested: distance, a second PC, and the module's supply under load.
 
 ### Desktop app - 20 and 21 October 2026
 
