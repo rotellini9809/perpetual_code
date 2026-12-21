@@ -296,7 +296,11 @@ Only `--name` changes the module; success requires an ACK and an exact read-back
 and BLE names (`NAME_RESULT verified=1`). Setters are never retried. Every byte sent and received
 is shown and a transcript is saved under `.pio`. From a serial terminal at 115200: `status`,
 `probe`, `baud 230400`, `at AT`, `at AT+VERSION`, `at AT+NAME`, `at AT+NAMB`, `at AT+LADDR`,
-`at AT+STAT`.
+`at AT+STAT`, `at AT+ENLOG`, `at AT+TYPE`, `at AT+PIN`, `at AT+PARITY` (queries only). `module default`
+restores the module's factory settings (`AT+DEFAULT`: 9600 baud, names `JDY-34`, MTU0) with no radio
+link, restarts it and reads them back; send `at AT` first, because the module often ignores the first
+request after a quiet period. Then flash MAIN, which sets the module up again (`Perpetual`, 230400,
+MTU1), and pair the computer again.
 
 **Raw UART and wireless echo (`-D BLUETOOTH_TEST`).** Probes the module at the usual rates with
 read-only AT commands, then echoes over the radio: from a phone Bluetooth terminal, `ping`

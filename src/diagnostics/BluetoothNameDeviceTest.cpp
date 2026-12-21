@@ -79,7 +79,8 @@ void status() {
 }
 void help() {
   Serial.println("status | probe | at AT | at AT+VERSION | at AT+NAME | at AT+NAMB");
-  Serial.println("at AT+STAT | at AT+LADDR | at AT+BTMODE | module reboot (AT+RESET; drops radio links)");
+  Serial.println("at AT+STAT | at AT+LADDR | at AT+BTMODE | at AT+ENLOG | at AT+TYPE | at AT+PIN | at AT+PARITY");
+  Serial.println("module reboot (AT+RESET; drops radio links) | module default (AT+DEFAULT: factory settings, 9600 baud, disconnected links only)");
   Serial.println("module baud 9600|230400|600000 (explicit JDY-34 setting, disconnected links only)");
   Serial.println("module mtu 0|1 (SPP packet size: 0 factory high speed, 1 compatible; MAIN sets 1 at startup)");
   Serial.println("baud <rate> (MCU only) | gate low|high | eol crlf|cr|lf|none");
@@ -185,6 +186,31 @@ void command(const char *line) {
     exchange("AT+MTU");
     const bool verified = reply.matches(nullptr,"+MTU",value);
     Serial.printf("MTU_RESULT ack=%u verified=%u mtu=%s\n",unsigned(ack),unsigned(verified),value); return;
+  }
+  if (!std::strcmp(line,"module default")) {
+    // Factory settings (manual V1.3: 9600, JDY-34-SPP/BLE names, BTMODE1, ENLOG1, MTU0). Sent once,
+    // only with no radio link. The module may switch to 9600 at once: the reset is tried at both rates.
+    digitalWrite(PWRC_BLE,LOW); gateHigh = false; delay(250);
+    exchange("AT+VERSION");
+    if (!reply.matches("+JDY-34-SPP-BLE-V1.52") || reply.overflow) { Serial.println("DEFAULT_RESULT verified=0 reason=MODEL"); return; }
+    exchange("AT+STAT");
+    bluetooth_test::LinkSnapshot snapshot;
+    bluetooth_test::Line lines;
+    for (size_t i=0;i<reply.size;++i) if (lines.feed(reply.bytes[i])==bluetooth_test::LineResult::Ready) snapshot.add(lines.text());
+    if (snapshot.known!=255 || snapshot.connected) { Serial.println("DEFAULT_RESULT verified=0 reason=CONNECTION_STATE"); return; }
+    exchange("AT+DEFAULT");
+    const bool ack = reply.acknowledged();
+    delay(300);
+    exchange("AT+RESET");
+    bool reset = reply.acknowledged();
+    if (!reset && baud!=9600) { btSerial.flush(); btSerial.end(); btSerial.begin(9600); baud=9600; delay(100); exchange("AT+RESET"); reset = reply.acknowledged(); }
+    delay(2500);
+    btSerial.end(); btSerial.begin(9600); baud=9600;
+    bool answered = false;
+    for (unsigned i=0;i<4 && !answered;++i) { exchange("AT"); answered = reply.acknowledged(); if (!answered) delay(500); }
+    Serial.printf("DEFAULT_RESULT ack=%u reset=%u answers_at_9600=%u\n",unsigned(ack),unsigned(reset),unsigned(answered));
+    if (answered) for (const char *q : {"AT+BAUD","AT+NAME","AT+NAMB","AT+BTMODE","AT+ENLOG","AT+MTU","AT+TYPE"}) exchange(q);
+    return;
   }
   if (!std::strcmp(line,"module reboot")) {
     digitalWrite(PWRC_BLE,LOW); gateHigh = false; delay(250);
