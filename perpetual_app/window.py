@@ -170,6 +170,7 @@ class MainWindow(QMainWindow):
         self.controller.choose_port(ports[labels.index(chosen)] if ok else None)
 
     def toggle_connection(self):
+        if self.controller.connection_retrying: self.controller.disconnect(); return
         if self.controller.connection_busy: return
         if self.controller.state.connected: self.controller.disconnect(); return
         if self.manual_port.isChecked():
@@ -187,7 +188,7 @@ class MainWindow(QMainWindow):
     def render_connection(self,snapshot):
         names={'disconnected':t('Disconnected'),'connecting':t('Connecting'),'connected':t('Connected'),'waiting':t('Connected'),
                'disconnecting':t('Disconnecting'),'unresponsive':t('No response'),'error':t('Connection error')}
-        view=(snapshot.get('state'),snapshot.get('transport'),snapshot.get('port'),snapshot.get('identity'),self.controller.connection_busy,self.controller.connection is None,self._closing,self.controller.state.error)
+        view=(snapshot.get('state'),snapshot.get('transport'),snapshot.get('port'),snapshot.get('identity'),self.controller.connection_busy,self.controller.connection is None,self._closing,self.controller.state.error,self.controller.connection_retrying)
         if view==getattr(self,'_connection_view',None): return
         self._connection_view=view
         state=snapshot['state']; self.link.setText('●  '+names.get(state,state))
@@ -197,9 +198,9 @@ class MainWindow(QMainWindow):
         self.link.setToolTip(self.controller.state.error if failed else '')
         transport=snapshot.get('transport')
         self.transport.setText(({'usb':'USB','bluetooth':'Bluetooth','serial':t('Serial')}.get(transport,transport)+' · '+snapshot.get('port','')) if transport else 'USB / Bluetooth · —')
-        busy=self.controller.connection_busy
-        self.connect_button.setText(t('Disconnect') if link_up and not busy else t('Connect'))
-        self.connect_button.setEnabled(not busy and state!='disconnecting' and not self._closing)
+        busy=self.controller.connection_busy; retrying=self.controller.connection_retrying
+        self.connect_button.setText(t('Cancel') if retrying else t('Disconnect') if link_up and not busy else t('Connect'))
+        self.connect_button.setEnabled((retrying or not busy) and state!='disconnecting' and not self._closing)
         idle=self.controller.connection is None and not busy
         self.manual_port.setEnabled(idle); self.ports.setEnabled(idle); self.refresh_ports.setEnabled(idle)
         identity=snapshot.get('identity')

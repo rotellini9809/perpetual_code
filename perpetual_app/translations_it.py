@@ -150,6 +150,7 @@ ITALIAN = {
     'Disconnected': 'Disconnesso',
     'Connection failed': 'Connessione non riuscita',
     'Connecting… {port}': 'Connessione in corso… {port}',
+    'The board is not answering yet, trying again… {port}': 'La scheda non risponde ancora, nuovo tentativo… {port}',
     'Disconnecting…': 'Disconnessione in corso…',
     'Connection established': 'Connessione stabilita',
     'Connection lost · press Connect to retry': 'Connessione persa · premi Connetti per riprovare',

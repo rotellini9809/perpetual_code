@@ -1,11 +1,23 @@
 """Connection lifecycle above DeviceConnection, using the app's existing executor."""
+import re
+import time
 from PySide6.QtCore import QObject, Signal, Slot, Qt
 from device_client import DeviceConnection
 from .ports import Port, enumerate_ports, candidates
 from .i18n import t
 
 BLUETOOTH_UNREACHABLE=('Board not reachable over Bluetooth. Check that it is on and nearby and that Bluetooth is on in Windows, '
-    'then turn the board off and on and press Connect. If it still fails, remove the board from the Windows Bluetooth devices and pair it again')
+    'leave it alone for a minute and press Connect')
+BLUETOOTH_REFUSED=('Bluetooth connection refused. Check that the board is on and nearby; if it is, remove it from the Windows '
+    'Bluetooth devices, pair it again and press Connect')
+REFUSED=1231 # Windows error seen with rejected authentication: waiting does not help, pairing again does.
+
+
+def bluetooth_open_error(raw):
+    """Windows error code when a Bluetooth port could not be opened or written (0: no code), else None."""
+    if not any(marker in raw.casefold() for marker in ('could not open port','write timeout')): return None
+    code=re.search(r', (\d+)\)$',raw.strip())
+    return int(code.group(1)) if code else 0
 
 
 class ConnectionSession(QObject):
@@ -23,6 +35,9 @@ class ConnectionSession(QObject):
         self.client=None; self.phase='idle'; self.snapshot=self._empty('disconnected')
         # _generation changes on every new attempt or disconnect: callbacks of an older one are ignored.
         self._generation=0; self._pending_scans=0; self._candidates=[]; self._candidate=None
+        # The JDY-34 often misses a connection (Windows error 121) and accepts a later one: try again, spaced out.
+        self.retry_window=60.0; self.retry_pause=8.0 # Seconds.
+        self.retrying=False; self._retry_until=self._retry_at=0.0; self._refusals=0
         self._preferred={}; self._failures=[]; self._close_reason=''; self._quiet=False
         self._finished.connect(self._complete, Qt.ConnectionType.QueuedConnection)
 
@@ -30,7 +45,7 @@ class ConnectionSession(QObject):
     def _empty(state): return dict(state=state,transport=None,port='',reply_age_s=None)
 
     @property
-    def busy(self): return self.phase in ('searching','choosing','connecting','closing')
+    def busy(self): return self.phase in ('searching','choosing','connecting','waiting','closing')
 
     @property
     def idle(self): return self.client is None and not self.busy and not self._pending_scans
@@ -66,6 +81,7 @@ class ConnectionSession(QObject):
             self._try_next()
 
     def _try_next(self):
+        self.retrying=False; self._refusals=0; self._retry_until=time.monotonic()+self.retry_window
         if not self._candidates:
             self.phase='idle'
             if self._quiet:
@@ -78,9 +94,14 @@ class ConnectionSession(QObject):
         group=[p for p in self._candidates if p.transport==self._candidates[0].transport]
         if len(group)>1 and group[0].identity!=self._preferred.get(group[0].transport):
             self.phase='choosing'; self.port_choice.emit(group); return
-        self._candidate=self._candidates.pop(0); self.phase='connecting'
-        self._publish(dict(state='connecting',transport=self._candidate.transport,port=self._candidate.device,reply_age_s=None),
-                      t('Connecting… {port}',port=self._candidate.label))
+        self._candidate=self._candidates.pop(0); self._attempt()
+
+    def _connecting(self):
+        text=t('The board is not answering yet, trying again… {port}',port=self._candidate.label) if self.retrying else t('Connecting… {port}',port=self._candidate.label)
+        self._publish(dict(state='connecting',transport=self._candidate.transport,port=self._candidate.device,reply_age_s=None),text)
+
+    def _attempt(self):
+        self.phase='connecting'; self._connecting()
         try:
             self.client=self._factory(self._candidate.device)
             # Resends of lost replies go to the console; emitted from the port worker, queued to the UI.
@@ -100,8 +121,15 @@ class ConnectionSession(QObject):
         raw=str(error); text=raw
         if isinstance(error,PermissionError) or any(marker in raw.casefold() for marker in ('access is denied','accesso negato','permissionerror')):
             text='Port busy or access denied: close Serial Monitor and the other apps using this port'
-        elif self._candidate.transport=='bluetooth' and any(marker in raw.casefold() for marker in ('could not open port','write timeout')):
-            text=BLUETOOTH_UNREACHABLE # Windows error 121, 1231…: the raw text stays in the console.
+        elif self._candidate.transport=='bluetooth' and (code:=bluetooth_open_error(raw)) is not None:
+            self._refusals+=code==REFUSED
+            # The quiet attempt at startup is not repeated. The raw text goes to the console only.
+            if not self._quiet and self._refusals<2 and time.monotonic()+self.retry_pause<self._retry_until:
+                self.logged.emit('warning',self._candidate.label+': '+raw); self.retrying=True
+                if self.client is None: self._wait_retry()
+                else: self._close('retry')
+                return
+            text=BLUETOOTH_REFUSED if code==REFUSED else BLUETOOTH_UNREACHABLE
         elif isinstance(error,TimeoutError):
             text='No response from the board: check the power supply and the MAIN firmware'
         self._failures.append(self._candidate.label+': '+text)
@@ -109,14 +137,18 @@ class ConnectionSession(QObject):
         if self.client is None: self._try_next()
         else: self._close('next')
 
+    def _wait_retry(self):
+        self.phase='waiting'; self._retry_at=time.monotonic()+self.retry_pause; self._connecting()
+
     def _close(self, reason):
         self.phase='closing'; self._close_reason=reason
         self._watch('closed',self.client.disconnect(wait=False))
+        if reason=='retry': self._connecting(); return # Still one connection attempt for the user.
         message=t('Disconnecting…') if reason=='disconnected' else ''
         self._publish(dict(self.snapshot,state='disconnecting'),message)
 
     def disconnect(self):
-        self._candidates=[]
+        self._candidates=[]; self.retrying=False
         # Preserve the in-progress close callback, but prevent fallback to another port.
         if self.phase=='closing':
             self._close_reason='disconnected'; return
@@ -127,6 +159,7 @@ class ConnectionSession(QObject):
             self._publish(self._empty('disconnected'),t('Disconnected'))
 
     def poll(self):
+        if self.phase=='waiting' and time.monotonic()>=self._retry_at: self._attempt(); return
         if self.phase!='connected': return
         snapshot=self.client.snapshot()
         if self._candidate: snapshot['identity']=self._candidate.identity
@@ -151,7 +184,7 @@ class ConnectionSession(QObject):
             self._try_next()
         elif name=='connect':
             if error: self._connect_failed(error); return
-            self._quiet=False; self.phase='connected'; self._candidates=[]
+            self._quiet=self.retrying=False; self.phase='connected'; self._candidates=[]
             self.poll()
             if self.phase=='connected':
                 self._publish(self.snapshot,t('Connection established'))
@@ -159,5 +192,6 @@ class ConnectionSession(QObject):
         elif name=='closed':
             reason=self._close_reason; self.client=None; self.phase='idle'
             if reason=='next': self._try_next(); return
+            if reason=='retry': self._wait_retry(); return
             message=t('Connection lost · press Connect to retry') if reason=='failed' else t('Disconnected · the last data are no longer live')
             self._publish(self._empty('error' if reason=='failed' else 'disconnected'),message,str(error) if error else None)

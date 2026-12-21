@@ -107,10 +107,16 @@ is preferred; if several equal candidates remain, the user chooses. The app neve
 At startup the app makes one quiet automatic attempt: its failures are not shown. Manual
 attempts, errors after a successful handshake and link loss are shown: the badge turns red, with the
 reason in its tooltip and below the connection bar. When Windows cannot open the Bluetooth port, the
-app says what to do and keeps the raw system error in the Console. A missing reply to a
+app says what to do and keeps the raw system error in the Console.
+
+The JDY-34 often misses a connection (Windows error 121 after about 5 s) and accepts a later one
+(bench, December 2026: 4 of 10 attempts connected). A manual Bluetooth connection is therefore
+repeated for up to a minute with 8 s pauses, and Connect becomes Cancel. Error 1231, seen when Windows
+logs a rejected authentication, is repeated once; then the app says to pair the board again.
+ A missing reply to a
 read-only command is first recovered by resending the same numbered request
 ([lost replies](USB.md#connecting-from-a-pc)); only when that fails too is the link reported lost.
-Commands that change the board are never resent. There is no periodic retry, no reconnect after loss and no replay of a command
+Commands that change the board are never resent. Nothing reconnects after a loss, and no command is replayed
 under a new ID. A failed
 session cleans itself up, so Connect works again without a Disconnect. The only automatic
 reconnection is after a Bluetooth rename, when the module restarts on purpose.

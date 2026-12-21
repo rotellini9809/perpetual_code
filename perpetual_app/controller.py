@@ -236,6 +236,9 @@ class Controller(QObject):
     @property
     def connection_busy(self): return self.session.busy
 
+    @property
+    def connection_retrying(self): return self.session.retrying
+
     def scan_ports(self):
         if not self.state.foreground: self.session.scan_ports()
 

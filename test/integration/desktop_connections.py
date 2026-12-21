@@ -165,12 +165,51 @@ def check_connections(app,wait):
             controller=Controller(make,lambda port=port:[port]); controller.refresh=lambda:None
             controller.logged.connect(lambda kind,text:errors.append(text) if kind=='error' else None)
             try:
+                controller.session.retry_window=0 # Retries are checked below.
                 controller.connect_auto(); wait(lambda:len(links)==1)
                 links[0].ready.set_exception(OSError(raw)); wait(lambda:links[0].close_called)
                 links[0].finish_close(); wait(controller.can_close)
-                assert ('turn the board off and on' in controller.state.error)==plain and (raw in controller.state.error)!=plain
+                assert ('leave it alone' in controller.state.error)==plain and (raw in controller.state.error)!=plain
                 assert any(raw in text for text in errors)
             finally: controller.shutdown()
+
+    # A missed radio connection is tried again after a pause, as one attempt with a Cancel button.
+    busy="could not open port 'COM44': OSError(22, 'x', None, 121)"; refused="could not open port 'COM44': OSError(22, 'x', None, 1231)"
+    def fail(number,raw):
+        wait(lambda:len(links)==number+1); links[number].ready.set_exception(OSError(raw)); wait(lambda:links[number].close_called)
+        links[number].finish_close()
+    links.clear()
+    controller=Controller(make,lambda:[radio]); controller.refresh=lambda:None; session=controller.session
+    controller._last_status=controller._last_sensors=time.monotonic()+1000000
+    window=MainWindow(controller); window.show()
+    try:
+        session.retry_pause=.3; session.retry_window=30
+        controller.connect_auto(quiet=True); fail(0,busy); wait(controller.can_close) # The quiet attempt at startup is not repeated.
+        assert len(links)==1 and not controller.state.error
+        window.connect_button.click(); fail(1,busy); wait(lambda:session.phase=='waiting')
+        assert controller.state.connection['state']=='connecting' and not controller.state.error and len(links)==2 # Paused.
+        assert window.connect_button.text()=='Annulla' and window.connect_button.isEnabled()
+        fail(2,'Write timeout'); wait(lambda:len(links)==4); links[3].succeed(); wait(lambda:controller.state.connected)
+        assert not session.retrying and window.connect_button.text()=='Disconnetti'
+        window.connect_button.click(); links[3].finish_close(); wait(controller.can_close)
+        # Cancelling during the pause, then during an attempt: no further attempt.
+        window.connect_button.click(); fail(4,busy); wait(lambda:session.phase=='waiting'); window.connect_button.click()
+        assert controller.can_close() and window.connect_button.text()=='Connetti' and not controller.state.error
+        window.connect_button.click(); fail(5,busy); wait(lambda:len(links)==7); window.connect_button.click()
+        assert not window.connect_button.isEnabled(); links[6].finish_close(); wait(controller.can_close)
+        # A refused connection is repeated once, then the app says to pair again.
+        window.connect_button.click(); fail(7,refused); fail(8,refused); wait(controller.can_close)
+        assert 'pair it again' in controller.state.error and len(links)==9 and not session.retrying
+        session.retry_window=.5; window.connect_button.click(); fail(9,busy) # The window ends: one error.
+        wait(lambda:len(links)==11); time.sleep(.3); fail(10,busy); wait(controller.can_close)
+        assert 'leave it alone' in controller.state.error and len(links)==11
+    finally:
+        session.retry_window=0
+        if controller.connection:
+            controller.disconnect()
+            if not links[-1].closed.done(): links[-1].finish_close()
+            wait(controller.can_close)
+        window._allow_close=True; window.close(); app.processEvents()
 
     # Ambiguous boards need an explicit choice; no random first port is opened.
     other=Port('COM45','usb','usb:other','RP2350',True); choices=[]; links.clear()
