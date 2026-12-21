@@ -50,6 +50,43 @@ recorded run and power cycling are not covered.
   removed. BLE GATT, sustained throughput and persistence over a module power cycle were not
   tested.
 
+### Bluetooth link quality - December 2026
+
+Bench work on one board, with Windows PCs labelled A to E and one Android phone. Procedures:
+[Bluetooth diagnostics](BLUETOOTH.md).
+
+**Lost replies, 12-19 December.** On other PCs the app lost replies, starting with the first large
+one (`status`, about 700 B), then the link dropped. The board received every request, including the
+app's resends (`repeated_requests` rising), with no UART overflows or damaged lines. Ruled out:
+antivirus, distance (always 1 m or less), Wi-Fi, battery versus USB power, board TX pacing and
+UART 57600. The module's `MTU1` fixed it: on PC D, `MTU0` gave 1 drop and 4 resent replies in one
+simulation, `MTU1` none, and connected about 5 times faster. PC E: no resends with `MTU1`. PC C
+lost about 8 replies in 4 minutes with `MTU1` and none in 20 minutes after a Bluetooth driver
+update. Throughput on the development PC, 100 `status` replies: `MTU1` 3.2 KB/s, 180 ms median;
+`MTU0` 4.7 KB/s, 120 ms. MAIN sets `MTU1` at boot since v0.1.1.
+
+**Missed connections, 21 December.** On the development PC (Intel adapter, driver 24.20.0.3) and
+the phone, connections often failed. From the PC every failure was Windows error 121 after
+5.1-5.2 s (the page timeout); the module did not report the attempt. Accepted connections took
+1.6-5.9 s. The raw acceptance test, on the `BLUETOOTH_NAME_TEST` firmware so that MAIN is not
+involved:
+
+| Module configuration | Accepted |
+|---|---|
+| Factory settings (`module default`), `MTU0` | 10 of 22 |
+| Factory settings, `MTU1` | 3 of 10 |
+| Factory settings, `BTMODE3` (SPP only), `MTU1` | 4 of 10 |
+| MAIN's configuration, `MTU1`, with MAIN (earlier the same day) | 4 of 10 |
+
+A module restart (`AT+RESET`, also tried automatically at every boot and then reverted) did not
+help. The phone and the PC could both connect without pairing again after the other had been
+used. Changing the module's mode invalidated the PC's pairing: Windows logged rejected
+authentication (events 16 and 37) and error 1231 until it paired again. The PCB layout around the
+module was checked: the antenna end sits at the board edge with a keepout on all four copper
+layers, and C22 (100 nF) decouples the module's supply pins about 2 mm away. The app now retries
+for up to a minute; with retries it connected 5 times out of 5. Not yet tested: distance, a second
+PC, and the module's supply under load.
+
 ### Desktop app - 20 and 21 October 2026
 
 The Qt app connected automatically (USB first, then paired Bluetooth), ran and displayed the

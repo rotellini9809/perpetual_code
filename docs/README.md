@@ -40,6 +40,7 @@ code remains the final reference when checking whether an implementation matches
 | Read | Purpose |
 |---|---|
 | [Test guide](testing/README.md) | Host suites, fixtures, build flags and manual diagnostics |
+| [Bluetooth diagnostics](testing/BLUETOOTH.md) | Connection errors, lost replies, module diagnostic firmware and recovery |
 | [Simulation/replay](testing/SIMULATION.md) | Estimate replay, sensor HIL and embedded Hoppino simulation |
 | [Recording/download](testing/RECORDING.md) | Memory initialization/format, retained flight export and timing commands |
 | [Validation](testing/VALIDATION.md) | Dated measurements, artifacts, fault-model evidence and physical limits |

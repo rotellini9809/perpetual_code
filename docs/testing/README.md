@@ -174,7 +174,7 @@ backup.
 | SMOKE_TEST | Checks/live report on USB connection; `D` repeat init/checks, `F` physical pyro 1 once per boot, `H` help | Current sensors/flash identification, live measurements and continuity CH1..4; no flash/NVM writes or servo motion; F uses the shared executor's 10 ms enable settling and 1000 ms pulse |
 | SENSOR_TEST | Automatic scan on USB connection; `r` repeat, `i` init, `s` status, `v` live, `b` barometer checks, `f` SPI speed sweep 1-37.5 MHz, `o` 10 s IMU output-rate check, `h` help | Hardware SPI1 raw ID/status scan then normal sensor initialization; volatile sensor configuration / IMU reset only, flash/NVM untouched |
 | BLUETOOTH_TEST | USB `status`, `at AT`; phone `ping` | UART probe/snapshot/echo; explicit `name set` changes module names; external flash untouched |
-| BLUETOOTH_NAME_TEST | `probe`, `name set "Perpetual"`, `module reboot` | Raw UART/name test; rename uses module memory; explicit reboot drops Bluetooth links; outputs inactive |
+| BLUETOOTH_NAME_TEST | `probe`, `at <query>`, `name set "Perpetual"`, `module baud/mtu/btmode/reboot/default` ([commands](BLUETOOTH.md#module-diagnostic-bluetooth_name_test)) | Raw UART module test; setters write module memory; reboot, mode change and factory reset drop Bluetooth links; outputs inactive |
 | FLASH_TEST | ID sweep on connection; `r` repeats; `w` starts sector test; `c` sweeps SPI clocks 4-75 MHz (read-only region CRC with 0x03/0x0B, one page programmed per clock in the backed-up test sector, then restored); exact `ERASE ALL` erases the whole device | `w` backs up/restores `0xFFF000..0xFFFFFF`; `ERASE ALL` destroys and verifies all 16 MiB, including settings and flights; `FULL FLASH ERASE VERIFIED` |
 | FLASH_DIRECTORY_TEST | `d` | Backs up both directory banks `0x010000..0x02FFFF` (128 KiB); `DIRECTORY TEST PASSED` |
 | CONFIG_STORE_TEST | `c` | Backs up the device journal `0x000000..0x00FFFF` (64 KiB: rules, settings, calibration); `CONFIGURATION STORE TEST PASSED` |
@@ -262,58 +262,8 @@ brownouts, physical sensors/actuators or worst-case scheduling.
 
 ## Bluetooth diagnostics
 
-In normal use the JDY-34 needs no procedure: MAIN configures a factory module at boot and the app
-renames it from **Settings** ([Bluetooth module](../technical/USB.md#bluetooth-module)). The
-commands below are for checking the radio link or recovering a module. In them, `COMx` is the
-board's USB port and `COMy` the **outgoing** Bluetooth SPP port that Windows created when you
-paired the board. Port numbers differ between computers; when in doubt, match the MAC reported
-by `at AT+LADDR` to the paired device.
-
-**Radio link with MAIN.** With MAIN uploaded and both ports closed in other programs:
-
-```powershell
-python tools/run_bluetooth_test.py --main --port COMx --radio-port COMy
-python tools/replay/run_simulation_usb.py --port COMy
-```
-
-The first checks the protocol and IDs over both links, a RAM-only draft, rejection of a change
-from the other link, and disconnect/reconnect of each link; it never saves settings. The second
-runs the onboard simulation over Bluetooth. Both are manual hardware checks, separate from
-`run_tests.py`.
-
-**Module recovery (`-D BLUETOOTH_NAME_TEST`).** Use it when a module does not answer MAIN, for
-example after being left at another baud rate. MAIN expects **230400 baud, 8N1, CRLF**, MCU TX
-GP4 / RX GP5, PWRC GP17 low for AT mode. The diagnostic starts at 9600 baud:
-
-```powershell
-python tools/run_bluetooth_name_test.py --port COMx            # read-only probe
-python tools/run_bluetooth_name_test.py --port COMx --scan     # search rates, control levels, line endings
-python tools/run_bluetooth_name_test.py --port COMx --name "Perpetual"
-python tools/run_bluetooth_name_test.py --port COMx --reboot   # AT+RESET, then read the names again
-```
-
-Only `--name` changes the module; success requires an ACK and an exact read-back of both the SPP
-and BLE names (`NAME_RESULT verified=1`). Setters are never retried. Every byte sent and received
-is shown and a transcript is saved under `.pio`. From a serial terminal at 115200: `status`,
-`probe`, `baud 230400`, `at AT`, `at AT+VERSION`, `at AT+NAME`, `at AT+NAMB`, `at AT+LADDR`,
-`at AT+STAT`, `at AT+ENLOG`, `at AT+TYPE`, `at AT+PIN`, `at AT+PARITY` (queries only). `module default`
-restores the module's factory settings (`AT+DEFAULT`: 9600 baud, names `JDY-34`, MTU0) with no radio
-link, restarts it and reads them back; send `at AT` first, because the module often ignores the first
-request after a quiet period. Then flash MAIN, which sets the module up again (`Perpetual`, 230400,
-MTU1), and pair the computer again. `module btmode 1|3` switches between SPP or BLE (1, required by MAIN)
-and SPP only (3) for bench comparisons; it restarts the module, and Windows then has to pair again.
-
-**Raw UART and wireless echo (`-D BLUETOOTH_TEST`).** Probes the module at the usual rates with
-read-only AT commands, then echoes over the radio: from a phone Bluetooth terminal, `ping`
-answers `PONG` and `echo hello` answers `ECHO hello`; `send hello` from USB arrives on the phone.
-
-```powershell
-python tools/run_bluetooth_test.py --port COMx --radio-port COMy
-```
-
-Neither diagnostic initializes sensors, storage or the flight runtime; pyro, enable and servo
-pins stay low. Select `MAIN` again and upload it when finished. Historical bring-up results are in
-[Validation](VALIDATION.md).
+Symptoms, the checks with MAIN, the two diagnostic builds (`BLUETOOTH_NAME_TEST`,
+`BLUETOOTH_TEST`) and module recovery are on their own page: [Bluetooth diagnostics](BLUETOOTH.md).
 
 ## Live sensor acquisition timing
 
