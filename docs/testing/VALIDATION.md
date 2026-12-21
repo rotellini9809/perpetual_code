@@ -103,8 +103,9 @@ still holds the radio link, so 6 of those 8 connected in 0.3-0.7 s with no new c
 Without those quick reconnections, 20 of 43 calls were accepted, at any spacing. Accepted calls
 took between 1.8 and 5.7 s, spread evenly, as if the module listened for calls for only part of
 the time and the PC's 5.12 s search caught it about half the time. The module is powered from the
-board's 3.3 V; the manual gives 3.6-6 V for the VCC pin of the 6-pin version of the module. Not
-yet tested: distance, a second PC, and the module's supply under load.
+board's 3.3 V, within the 2.1-3.6 V that the datasheet of the same 25-pad module (EY-34, VCC on
+pad 12) gives; the JDY-34 manual's 3.6-6 V applies to its 6-pin carrier board. Not yet tested:
+distance, a second PC, and the module's supply under load.
 
 ### Desktop app - 20 and 21 October 2026
 
