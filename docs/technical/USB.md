@@ -228,7 +228,16 @@ adapters (MediaTek, Intel) lost replies and dropped the link; `MTU1` ("compatibl
 about one third less throughput (bench, December 2026: 3.2 instead of 4.7 KB/s, `status` in 180
 instead of 120 ms). So a module at `MTU0` with no active link gets `AT+MTU1` once per power-up,
 read back, without a restart; it applies from the next connection. A module that rejects or
-ignores `AT+MTU` still starts, with `mtu` unknown. If the module is incompatible, Bluetooth stays unavailable while USB and the flight
+ignores `AT+MTU` still starts, with `mtu` unknown.
+
+The first startup after the board powers up or resets also restarts the module once (`AT+RESET`),
+unless a radio link is already up. A module can stop accepting connections while it still answers
+every query (`ready:true`, `connected:false`; Windows reports error 121 when opening the port), and
+in the case seen on the bench (December 2026) only `AT+RESET` recovered it. The module reboots about
+2 s after accepting the command, so the firmware waits for `+START=OK` (4 s at most) before checking
+it again. Bluetooth is therefore ready a few seconds after power-on.
+
+If the module is incompatible, Bluetooth stays unavailable while USB and the flight
 loop continue. A module restart notification (`+START=OK`) repeats the startup.
 
 `bluetooth name <suffix|default>` renames the module to `Perpetual-<suffix>` (1 to 4 letters,

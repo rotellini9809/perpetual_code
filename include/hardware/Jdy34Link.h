@@ -10,6 +10,8 @@ namespace bluetooth {
 // once per power-up, then restarted and checked like any other module.
 // Every startup also checks the SPP packet size (AT+MTU) and, with no radio link, sets the "compatible"
 // one (MTU1) once per power-up: with the factory MTU0 several PC adapters lost replies and links.
+// The first startup also restarts the module (AT+RESET) unless a radio link is up: a module can stop
+// accepting connections while it still answers every query, and only a restart recovers it.
 class Jdy34Link {
 public:
   static constexpr uint32_t UartBaud = 230400, FactoryBaud = 9600;
@@ -46,8 +48,9 @@ public:
 private:
   enum class Stage { Settle, Handshake, Version, Mode, Notifications, Name, Status, Ready, Failed,
     SetupHandshake, SetupVersion, SetupStatus, SetupName, SetupBleName, SetupMode, SetupNotifications, SetupBaud, SetupReset,
-    RenameHandshake, RenameName, RenameBleName, RenameCheckName, RenameCheckBleName, RenameReset, Mtu, MtuSet };
-  static constexpr uint32_t RestartSettleMs = 1500; // Module reboot after AT+RESET.
+    RenameHandshake, RenameName, RenameBleName, RenameCheckName, RenameCheckBleName, RenameReset, Mtu, MtuSet, BootReset };
+  // After AT+RESET the module still answers for about 2 s before it reboots: wait for +START=OK, at most this long.
+  static constexpr uint32_t RestartSettleMs = 4000;
   // The module sometimes ignores a request (the first after a quiet period, or one shortly after a
   // restart). Queries are repeated: the startup handshake for about 4 s, other queries 3 times.
   // Writes and resets are sent once: never repeat a setter whose outcome is unknown.
@@ -66,6 +69,7 @@ private:
   uint32_t connects_ = 0, disconnects_ = 0, linesWithoutLink_ = 0; // Not cleared by begin().
   bool awaitingReply_ = false, replyMatched_ = false, statusAcked_ = false, discardLine_ = false;
   bool setupTried_ = false, configured_ = false, renamePending_ = false, mtuSetTried_ = false;
+  bool bootResetDone_ = false, restarting_ = false; // restarting_: AT+RESET sent, +START=OK expected.
   int mtu_ = -1;
   const char *error_ = "STARTING";
   Stage failedAt_ = Stage::Settle; // Step that failed, kept while stage_ is Failed.
@@ -75,6 +79,7 @@ private:
   uint8_t attemptLimit() const;
   void wait(uint32_t now, uint32_t ms) { stageSinceMs_ = now; holdMs_ = ms; awaitingReply_ = false; }
   void fail(const char *error, uint32_t now);
+  void restarted(uint32_t now) { bootResetDone_ = true; begin(now,RestartSettleMs); restarting_ = true; }
   void connections(uint8_t mask);
   void finishStartup() { stage_ = Stage::Ready; error_ = "None"; }
   bool advance(uint32_t now); // True: send the next request now.
