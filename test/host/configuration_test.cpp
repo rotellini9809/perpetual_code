@@ -325,7 +325,6 @@ void run() {
   recovery::Condition condition;
   using recovery::OutputKind;
   std::vector<std::function<const char *()>> edits = {
-    [&]() { return config.setPyro(1, 150); },
     [&]() { return config.setServo(1, 1100, 1900); },
     [&]() { return config.addRule(30, "New"); },
     [&]() { return config.renameRule(10, "Renamed"); },
@@ -353,9 +352,6 @@ void run() {
     const auto before = encoded(config.view(true)); assert(strcmp(edit(), error) == 0);
     assert(encoded(config.view(true)) == before);
   };
-  rejected([&]() { return config.setPyro(0, 100); }, "INVALID_ARGUMENT");
-  rejected([&]() { return config.setPyro(5, 100); }, "INVALID_ARGUMENT");
-  rejected([&]() { return config.setPyro(1, limits.maxPyroPulseMs + 1); }, "INVALID_ARGUMENT");
   rejected([&]() { return config.setServo(1, 65536, 2000); }, "INVALID_ARGUMENT");
   rejected([&]() { return config.setServo(1, 999, 2000); }, "INVALID_ARGUMENT");
   rejected([&]() { return config.addRule(10, "Duplicate"); }, "DUPLICATE_RULE_ID");
@@ -382,12 +378,12 @@ void run() {
   assert(!config.renameRule(10, config.view(true).rules[0].name.data()));
   assert(strcmp(config.view(true).rules[0].name.data(), "Example apogee") == 0);
   assert(!config.renameRule(10, "Service edit")); assert(!config.setRuleDelay(10, 20));
-  assert(!config.setPyro(1, 150)); assert(!config.setServo(1, 1100, 1900));
+  assert(!config.setServo(1, 1100, 1900));
   assert(config.validateDraft().ok());
   assert(encoded(*config.applied()) == applied && flash.mutations == writes);
   assert(!config.apply());
   ConfigurationService reboot(store, limits); reboot.boot(true);
-  assert(reboot.applied() && reboot.applied()->pyros[0].pulseMs == 150);
+  assert(reboot.applied() && reboot.applied()->servos[0].initialUs == 1100);
   assert(strcmp(reboot.applied()->rules[0].name.data(), "Service edit") == 0);
   // Mounting survives reboot and rule saves; invalid/corrupt settings cannot be armed silently.
   assert(!config.orientationReady());

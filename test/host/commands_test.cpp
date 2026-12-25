@@ -227,7 +227,7 @@ void run() {
   assert(!config.configValid() && flash.mutations == 0);
   has(send(usb, "config show"), "\"available\":false");
   has(send(usb, "capabilities"), "\"max_rules\":8");
-  has(send(usb, "pyro set 1 100"), "NO_DRAFT");
+  has(send(usb, "servo set 1 1000 2000"), "NO_DRAFT");
   has(send(usb, "@1 config begin"), "\"ok\":true");
   has(send(usb, "@1 config begin"), "\"ok\":true");
   has(send(usb, "@1 config discard"), "ID_CONFLICT");
@@ -251,9 +251,8 @@ void run() {
   has(send(usb, "rule delay 10 250"), "\"ok\":true");
   has(send(usb, "rule show 10"), "\"delay_ms\":250");
   has(send(usb, "rule delay 10 0"), "\"ok\":true");
-  has(send(usb, "pyro set 1 -1"), "INVALID_ARGUMENT");
-  has(send(usb, "pyro set 1 100000"), "INVALID_ARGUMENT");
-  has(send(usb, "pyro set 1 100"), "\"ok\":true");
+  has(send(usb, "pyro set 1 100"), "INVALID_ARGUMENT"); // The pulse is fixed: no per-channel setting.
+  has(send(usb, "pyro show 1"), "\"pulse_ms\":1000");
   has(send(usb, "config validate"), "\"valid\":true"); assert(flash.mutations == 0);
   has(send(usb, "@2 config apply"), "\"persisted\":true"); assert(config.configValid());
   const auto mutations = flash.mutations;
@@ -288,7 +287,7 @@ void run() {
   has(send(usb, "config validate"), "InvalidCondition");
   has(send(usb, "condition replace 10 0 apogee"), "\"ok\":true");
   reboot.setDisarmed(false);
-  has(send(usb, "pyro set 1 200"), "ARMED");
+  has(send(usb, "servo set 1 1000 2000"), "ARMED");
   has(send(usb, "config show"), "\"ok\":true");
   reboot.setDisarmed(true); reboot.disconnect(); usb.reset();
   has(send(usb, "config apply"), "NO_DRAFT");

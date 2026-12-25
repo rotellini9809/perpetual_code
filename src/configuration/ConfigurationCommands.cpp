@@ -219,7 +219,7 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
     data.add(",\"applied\":true,\"persisted\":true,\"verified\":true"); return finish();
   }
   // Numeric arguments of the edit commands below. target is the rule ID, or the channel for
-  // `pyro set`/`servo set`; firstNumber/secondNumber are the values that follow (mask, index,
+  // `servo set`; firstNumber/secondNumber are the values that follow (mask, index,
   // pulse, delay or channel, depending on the command).
   uint32_t target, firstNumber, secondNumber;
   error = "INVALID_ARGUMENT";
@@ -230,9 +230,9 @@ bool ConfigurationCommands::dispatch(const char *command, const char *arguments,
     else if (t.is(0,"add") && t.count>=2 && parseCondition(t,1,value)) error=service_.addSurfaceCondition(value);
     else if (t.is(0,"replace") && t.count>=3 && unsignedNumber(t[1],firstNumber) && parseCondition(t,2,value)) error=service_.replaceSurfaceCondition(firstNumber,value);
     else if (t.is(0,"remove") && t.count==2 && unsignedNumber(t[1],firstNumber)) error=service_.removeSurfaceCondition(firstNumber);
-  } else if ((pyro || servo) && t.is(0, "set") && unsignedNumber(t[1], target)) {
-    if (pyro && t.count == 3 && unsignedNumber(t[2], firstNumber)) error = service_.setPyro(target, firstNumber);
-    if (servo && t.count == 4 && unsignedNumber(t[2], firstNumber) && unsignedNumber(t[3], secondNumber)) {
+  } else if (servo && t.is(0, "set") && unsignedNumber(t[1], target)) {
+    // No `pyro set`: the pulse length is firmware policy (PyroPulseMs), set when a pyro is assigned.
+    if (t.count == 4 && unsignedNumber(t[2], firstNumber) && unsignedNumber(t[3], secondNumber)) {
       error = service_.setServo(target, firstNumber, secondNumber); servoChanged = !error;
     }
   } else if (rule && t.count >= 2 && unsignedNumber(t[1], target)) {

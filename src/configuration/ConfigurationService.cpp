@@ -127,11 +127,6 @@ recovery::Rule *ConfigurationService::findRule(recovery::RuleId id) {
     if (draft_.rules[i].id == id) return &draft_.rules[i];
   return nullptr;
 }
-const char *ConfigurationService::setPyro(uint32_t channel, uint32_t pulseMs) {
-  if (const char *error = editError()) return error;
-  if (channel < 1 || channel > recovery::ChannelCount || !pulseMs || pulseMs > limits_.maxPyroPulseMs) return "INVALID_ARGUMENT";
-  draft_.pyros[channel - 1].pulseMs = pulseMs; return nullptr;
-}
 const char *ConfigurationService::setServo(uint32_t channel, uint32_t initialUs, uint32_t finalUs) {
   if (const char *error = editError()) return error;
   if (channel < 1 || channel > recovery::ChannelCount || initialUs < limits_.minServoUs || initialUs > limits_.maxServoUs ||

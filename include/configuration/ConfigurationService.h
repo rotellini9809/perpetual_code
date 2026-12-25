@@ -29,7 +29,6 @@ public:
   bool runLocked() const { return runLocked_; }
   const char *beginDraft();
   const char *discardDraft();
-  const char *setPyro(uint32_t channel, uint32_t pulseMs);
   const char *setServo(uint32_t channel, uint32_t initialUs, uint32_t finalUs);
   const char *addRule(recovery::RuleId id, const char *name);
   const char *renameRule(recovery::RuleId id, const char *name);
