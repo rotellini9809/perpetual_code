@@ -146,8 +146,8 @@ checks freshness and compares the embedded source/pipeline with CSV navigation o
 Core 0 polls absolute micros deadlines before USB. It emits one latest due frame, counts missed
 slots and never catches up in a burst or shifts later deadlines. Unsigned subtraction handles
 rollover for this bounded run. This is cooperative scheduling, not an ISR/hard-real-time
-guarantee. A full virtual replay has 6600 frames; check `samples + missed_ticks == 6600`. Phase/start
-arrays are bounded to five/eight.
+guarantee. A full virtual replay has 6600 frames; check `samples + missed_ticks == 6600`. Phase and start
+arrays are bounded to eight each.
 
 The first 512 KiB of recording space is prepared before the profile clock begins; it grows while recording. Physical outputs retain the
 shared landing-window shutdown policy, which may complete before the last dataset timestamp.
@@ -185,7 +185,7 @@ on the fly from the same log with no extra flash table: IMU readings linearly in
 10 ms interpolated between logged pressures, PAD extended by 12 s (the first 6 s of the log played
 twice, so the pre-launch history is full: 100 samples at 10 Hz plus 0.5 s at full rate), and the
 log from 14 s to 30 s (descent) played at half speed. It lasts 60.99 s, 29278 frames; on the
-host, BOOST is detected at 20.19 s and LANDED at 56.36 s, and a recording saves 17749 samples in
+host, BOOST is detected at 20.39 s and LANDED at 56.35 s, and a recording saves 17651 samples in
 16 blocks after one growth step. It needs `config machine normal`
 (`PROFILE_REQUIRES_NORMAL_MACHINE` otherwise). The half-speed descent is a slower descent,
 not a measured flight: use it for load, storage growth and timing, not for navigation accuracy.
@@ -199,7 +199,7 @@ Ring wrap-around and overwrite on the board:
 python tools/replay/ring_overwrite_usb.py --port COMx --allow-overwrite --delete-after
 ```
 
-It repeats the recorded 480 Hz profile (about 17 runs, 20 minutes) until the ring wraps, then two
+It repeats the recorded 480 Hz profile (about 18 runs, 20-25 minutes) until the ring wraps, then two
 more runs, checking after each one placement after the previous flight, growth, disjoint extents
 and that exactly the overlapped older flights were invalidated, oldest first. It then downloads the
 first, last and oldest retained test flights. **Every flight on the board is lost**; without

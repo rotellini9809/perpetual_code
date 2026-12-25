@@ -438,7 +438,7 @@ tail, both with FRAME flag bit 1 and decimation GAPs, then continues live. A run
 PAD is discarded as today for hardware; simulation/HIL write their buffer at close. Writing the
 buffer (about 11 KB) takes about 40 ms of core 1 while live frames wait in the 128-entry queue
 (about 270 ms at 476 Hz). On the board, the Hoppino replay (200 Hz, 8.2 s of PAD) keeps 175
-history samples and, with LANDED at 10 Hz, 4603 of 6600 overall (82 blocks); the boost-time
+history samples and, with LANDED at 10 Hz, 4563 of 6600 overall; the boost-time
 write is the longest worker job (about 75 ms, queue peak 17 of 128).
 
 ### Size and recording time
@@ -446,7 +446,7 @@ write is the longest worker job (about 75 ms, queue peak 17 of 128).
 At 476 Hz with valid estimates: FRAME 28 B x 476 + BARO 8 B x 100 = 14.1 KB/s of records; with
 84 % payload efficiency (1724 of 2048 bytes) about 16.8 KB/s of flash. Measured on the board:
 about 55 frames per block and 7.8 ms of worker time per block (write + read-back), i.e. about 7 %
-of core 1 at 476 Hz (v3: about 33 %; v3 held about 19 s per MiB).
+of core 1 at 476 Hz.
 
 **Recording time per flight: about 16 minutes at the full IMU rate**, counted from launch. This
 was measured on the board on 20 November 2026: flight 40 filled the whole ring with 464015
@@ -477,8 +477,8 @@ went on for another 208 s after the ring filled, and its DESCENT servo start was
 `block_chunk_bytes: 448`. `flights block <sequence> <index> <offset>` returns `bytes` of the
 validated body starting at `offset` as base64 (`data`), with the block's `frames`; four chunks
 make one body. The board validates header, CRC and commit before sending; the PC decoder checks
-everything again and rejects any damaged byte. The Hoppino flight (82 blocks) downloads in
-about 3 s over USB.
+everything again and rejects any damaged byte. The Hoppino flight downloads in about 3 s over
+USB.
 
 ### CSV export (PC decoder)
 

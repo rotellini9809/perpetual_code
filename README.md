@@ -86,12 +86,12 @@
 ### Desktop app
 
 - **Dashboard**: connection, live sensors, battery, preflight checks and arming.
-- **Configuration**: build recovery rules, set servo endpoints, board orientation and IMU
-  calibration, with the same validation the firmware applies.
-- **Test / Simulation**: run on-board simulations and hardware-in-the-loop sessions.
-- **Recorded Flights**: download flights to CSV, plot them and review their details.
-- **Settings**: Bluetooth name, language, factory reset and memory format. **Console** for raw
-  commands.
+- **Configuration**: build recovery rules, set servo endpoints and calibrate the IMU, with the
+  same validation the firmware applies.
+- **Test and simulation**: run on-board simulations and hardware-in-the-loop sessions.
+- **Recorded flights**: download flights to CSV, plot them and review their details.
+- **Settings**: board orientation, state machine, control surfaces, Bluetooth name, language,
+  factory reset and memory format. **Console** for raw commands.
 - Connects over **USB or Bluetooth**, available in **English and Italian**, and can be packaged
   as a portable Windows app that needs no Python installation.
 
@@ -249,7 +249,8 @@ LSM6DSV32X driver. App dependencies are pinned in
 
 ### Tests
 
-The tests run on the PC and need `g++` and Python. They do not run when you upload firmware.
+The tests run on the PC and need `g++` (`python tools/setup_host_compiler.py` installs the pinned
+one) and Python. They do not run when you upload firmware.
 
 ```powershell
 python tools/run_tests.py                     # C++ and client checks

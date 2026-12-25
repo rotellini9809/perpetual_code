@@ -15,7 +15,8 @@ diagnostics in [docs/testing/README.md](docs/testing/README.md).
      The user can also ask for a full audit at any time.
   2. **Final check:** `python tools/run_tests.py --full --desktop` must pass.
   3. **Release**, when the app or the firmware changed since the last tag (`git log <tag>..HEAD
-     -- perpetual_app src include tools/device_client.py`). Docs-only changes need no release.
+     -- perpetual_app src include tools/device_client.py tools/replay/download_flight.py
+     tools/replay/flight_log.py`; the app package includes those tools). Docs-only changes need no release.
      - Next version: patch bump (`v0.1.1` → `v0.1.2`); ask before a minor or major bump.
      - Update the version in `perpetual_app/PORTABLE.txt` and commit `Release vX.Y.Z`.
      - Build the package with `perpetual_app/build.ps1`, then smoke test the built app:

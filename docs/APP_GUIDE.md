@@ -40,7 +40,8 @@ you can jump straight to the step you need.
 - **Connection status**, with the link in use (`USB · COM11`, `Bluetooth · COM6`).
 - **Arming state**: a large **DISARMED** (green) or **ARMED** (red), always as reported by the board.
 - **Connect / Disconnect**. The app searches for the board by itself, first over USB and then over
-  Bluetooth. **Manual port** lets you pick a specific port instead; you rarely need it.
+  Bluetooth. Over Bluetooth it keeps trying for up to a minute; meanwhile the button reads
+  **Cancel**. **Manual port** lets you pick a specific port instead; you rarely need it.
 
 **Sidebar** pages:
 
@@ -50,7 +51,7 @@ you can jump straight to the step you need.
 | **Configuration** | Recovery rules, output channels and IMU calibration |
 | **Test and simulation** | Fly a simulated flight on the board to test your configuration |
 | **Recorded flights** | Download flights from the board and look at the plots |
-| **Settings** | Board orientation, flight mode, control surfaces, Bluetooth name, language, reset and memory format |
+| **Settings** | Board orientation, state machine, control surfaces, Bluetooth name, language, reset and memory format |
 | **Console** | Send commands by hand and read the board's raw replies |
 
 Messages and errors appear in a line at the bottom of the window.
@@ -59,8 +60,8 @@ Messages and errors appear in a line at the bottom of the window.
 
 ### Step 1 — Set up the board
 
-Open **Settings**. Each card has its own **Save** button, and nothing is sent to the board until
-you press it. These settings stay saved on the board, so you only redo them when the rocket changes.
+Open **Settings**. Each card has its own button (**Save**, **Rename** or **Apply**), and nothing is
+sent to the board until you press it. These settings stay saved on the board, so you only redo them when the rocket changes.
 
 **Board orientation.** Choose the sensor axis that points toward the **rocket nose** as the board
 is mounted, then press **Save orientation**. The picture shows the board axes for reference.
@@ -81,6 +82,7 @@ flight goes to **ABORT**: no new outputs are started.
 **Control surfaces.** Servo-driven surfaces moved continuously during flight: airbrakes, flaps,
 canards or movable fins. Leave this off unless your firmware includes a control law for them.
 Enabling it alone does not move anything: the default law keeps them at their 0% rest position.
+Their servos and conditions are set in **Configuration → Rules → Configure control surfaces**.
 
 <p align="center">
   <img src="images/app/settings-surfaces.png" alt="Control surfaces card" width="700">
@@ -332,8 +334,8 @@ Download any flight you want to keep **before** formatting.
 
 ## Good to know
 
-- **Nothing is saved automatically.** Rules are saved by **Apply**, settings by their **Save**
-  buttons. If you close the app with an unapplied draft, it asks for confirmation.
+- **Nothing is saved automatically.** Rules are saved by **Apply**, settings by their own buttons.
+  If you close the app with unapplied rules or unsaved settings, it asks for confirmation.
 - **Recording time.** Each flight records about **16 minutes** from launch at full rate. A longer
   flight still runs its phases and rules to the end, but the data after those 16 minutes is not
   saved. A flight that long uses the whole memory and overwrites all older flights.
@@ -349,6 +351,7 @@ Download any flight you want to keep **before** formatting.
 |---|---|
 | The app doesn't find the board | Check the USB cable and close the PlatformIO Serial Monitor or any other program using the port, then press **Connect**. Over Bluetooth, make sure the board is paired in Windows |
 | "Board not reachable over Bluetooth" | Check that the board is on and nearby and that Bluetooth is on in Windows. The app already tried for about a minute: leave the board alone for another minute, then press **Connect**. Connect from one device at a time |
+| "The board stopped answering" | Over Bluetooth move closer; over USB check the cable and power. Then press **Connect**. If a command was being sent, check the board's state before repeating it |
 | "Bluetooth connection refused" | If the board is on and nearby, remove it from the Windows Bluetooth devices, pair it again and press **Connect** |
 | ARM stays faded | Read the **Preflight checks** list on the Dashboard, fix each item and press **Recheck** |
 | "Pyro channel continuity to check" | Connect the igniters to the channels used by your rules and press **Check pyro continuity** |

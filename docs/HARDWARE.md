@@ -120,10 +120,10 @@ delays, checks at most every 20 ms and writes only when the color changes. Brigh
 | State | LED |
 |---|---|
 | Disarmed | Blue; does not imply readiness |
-| Physical gyro calibration | Pulsing blue |
+| Arming (gyro calibration) and servo preparation | Pulsing blue |
 | PAD | Amber |
-| BOOST | Red |
-| COAST | Magenta |
+| BOOST, BOOST 2, ABORT | Red |
+| COAST, COAST 2 | Magenta |
 | DESCENT | Cyan |
 | LANDED | Green |
 | Power saving | Slow continuous rainbow |

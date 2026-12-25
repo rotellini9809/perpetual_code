@@ -102,7 +102,7 @@ python tools/device_client.py --port COMx --command "config show"
 
 ## Command reference
 
-`help` lists every command group. Each group is defined on one page:
+`help` lists every command group except test-build commands. Each group is defined on one page:
 
 | Commands | Defined in |
 |---|---|
@@ -111,6 +111,7 @@ python tools/device_client.py --port COMx --command "config show"
 | `preflight`, `arm`, `disarm`/`ds`, `servo arm`, `servo preview`, `servo release` | [This page](#arming-and-outputs) |
 | `bluetooth status`, `bluetooth name` | [This page](#bluetooth-module) |
 | `imu status/begin/verify/capture/cancel` | [Navigation](NAVIGATION.md#calibration-and-mounting) |
+| `nav gyro start` (test builds only) | [Navigation](NAVIGATION.md#gyroscope-and-reference-at-arming) |
 | `config …`, `rule`, `condition`, `output`, `pyro`, `servo` (settings) | [Configuration](CONFIGURATION.md) |
 | `config machine` | [State machines](STATE_MACHINES.md#machine-selection) |
 | `config surfaces`, `surface status` and control surface editing | [Control surfaces](CONTROL_SURFACES.md#configuration-commands) |
@@ -186,13 +187,14 @@ logs that reached BOOST are always kept. Recording closes in the background: che
 `recording_busy` before starting another operation. Fifteen seconds after landing the run stops
 new activations, lets active pulses finish, releases PWM and closes the recording.
 
-**Servo commands** (all require a disarmed, idle board and no draft):
+**Servo commands** (all require a disarmed, idle board; `servo arm` also no open draft):
 
 | Command | Effect |
 |---|---|
 | `servo arm [channel]` | Move the assigned servos (or one) to their initial position and hold the PWM. Required before physical ARM |
 | `servo preview <channel> <pwm>` | Hold a PWM value for the servo editor, without saving or preparing. Released when its link disconnects |
-| `servo release [channel]` | Release held PWM |
+| `servo release` | Release the PWM of the prepared servos |
+| `servo release <channel>` | End that channel's preview (a prepared servo stays held) |
 
 Preparation survives a disconnect, a rejected ARM and an idle DISARM; it does not block other idle
 operations. A virtual simulation releases it before starting; a physical simulation uses it and

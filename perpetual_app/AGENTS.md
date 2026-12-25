@@ -20,8 +20,8 @@ that the firmware owns is described in the [technical docs](../docs/README.md), 
 ## Working on the app
 
 - **Launch from source** during development: `.venv/Scripts/python.exe perpetual_app/main.py` from
-  the repository root. Do not regenerate the portable ZIP unless packaging is explicitly requested;
-  distribution is deferred until the app is satisfactory. The stylesheet is loaded at startup and
+  the repository root. Build the portable ZIP only for a release (the delivery procedure in
+  `CLAUDE.md`) or when asked. The stylesheet is loaded at startup and
   is included by the existing assets packaging.
 - **Scope.** Read and search the relevant component first; widen the scope only for real
   dependencies. Keep the existing compact Python style unless an expression clearly benefits from
@@ -74,8 +74,9 @@ that the firmware owns is described in the [technical docs](../docs/README.md), 
 ## Connection
 
 - Normal Connect searches USB first, then paired outgoing Bluetooth SPP. Show transport and port as
-  read-only text. While searching or closing, keep Connect disabled and show progress; there is no
-  search-cancel button. Failed or lost sessions clean up automatically, so retrying needs no manual
+  read-only text. While searching or closing, keep Connect disabled and show progress. A missed
+  manual Bluetooth connection is retried for up to a minute (8 s pauses; a refused one once, then
+  pair again), and during that retry Connect reads Cancel and stops it. Failed or lost sessions clean up automatically, so retrying needs no manual
   Disconnect. Manual port selection is non-editable and hidden by default.
 - At startup the app makes one automatic connection attempt. Its failures stay silent in the UI and
   console and leave the app disconnected. Manual attempts, errors after a successful handshake and
@@ -113,7 +114,7 @@ to Configuration or Settings. The name and rule count stay grouped above the ARM
 - `main.py --arm-preview` opens a standalone enabled animation demo that toggles after each
   completed hold, without a controller or hardware.
 
-**Preflight.** Shows `controller.REASONS` and `CONFIG_ERRORS` through `t()`: it is status, not an
+**Preflight.** Shows `controller.REASONS` and `dashboard_page.CONFIG_ERRORS` through `t()`: it is status, not an
 error message. Simulation rejection reasons must never replace the physical preflight.
 
 **Sensors.** The Dashboard shows availability only, from `status`. Measurements are acquired only
@@ -173,7 +174,7 @@ Discard) appears only on the Rules and Channels tabs, never on IMU calibration.
 
 **Control surfaces.** The continuous AND gate belongs to Configuration → Rules. Its servos are listed
 as output rows under the conditions, like the outputs of ordinary rules. Servos reserved for
-control surfaces cannot belong to ordinary rules. Endpoint captions are Closed 0% / Open 100%. Helpers
+control surfaces cannot belong to ordinary rules. Endpoint captions are Rest 0% / Full travel 100%. Helpers
 live in `surfaces.py`, the editor in `surface_dialog.py`.
 
 ## Test and simulation
@@ -207,7 +208,8 @@ live in `surfaces.py`, the editor in `surface_dialog.py`.
 - Orientation, state machine and control surface enable are saved individually. Local setting drafts live
   in app state; activation and runs use only values acknowledged by the board.
 - Saved/unsaved status is communicated only by the Save/Saved button. Keep the label beside it
-  hidden except for errors.
+  hidden except for errors. Exception: the orientation card always states the axis saved on the
+  board, or that the selection is an unsaved preview.
 - While Settings is open, the bottom feedback area stays empty in normal use, including save
   confirmations and progress; it shows only errors. Other pages keep normal feedback.
 - Cards share the `settingsTitle` style and heading alignment; no category headings such as

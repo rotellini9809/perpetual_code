@@ -47,7 +47,8 @@ USB Hoppino HIL keeps an explicit sample budget (`--record-bytes
 sent from Hoppino, or NaN when absent. The live USB CSV and later flash export are separate
 artifacts.
 
-For the Hoppino excerpt, expect `6600 saved, 0 dropped; storage None` when the worker keeps up.
+For the Hoppino excerpt, expect `4563 saved, 0 dropped; storage None` when the worker keeps up
+(6600 processed: pre-launch history, then 10 Hz after LANDED).
 `None` is the error name for success, not a missing storage object. Output starts depend on the
 applied plan. These are test workflows, not flight settings.
 
@@ -86,8 +87,8 @@ not proof the physical output never operated.
 
 Deletion is deliberate, idle/disarmed and permanent at the directory level. It durably
 invalidates before reuse; physical data erasure happens on later allocation.
-Settings/calibration/other retained flights remain protected. There is no automatic deletion or
-new user UI; the existing technical command also
+Settings/calibration/other retained flights remain protected. Apart from the ring overwriting the oldest
+flights there is no automatic deletion or new user UI; the existing technical command also
 handles Corrupt entries. See [storage lifecycle](../technical/STORAGE.md).
 
 ## Current USB commands

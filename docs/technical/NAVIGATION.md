@@ -134,9 +134,9 @@ rest; they are kept in RAM for that run only and never reused. Simulation skips 
 
 - 500 fresh IMU samples at least 10 ms apart (about 5 s), plus the mean barometric altitude as the
   launch reference.
-- A sample counts only if the corrected acceleration is within 1 m/s² of gravity, the gyroscope
-  norm is at most 0.5 rad/s and a barometer sample no older than 100 ms is available. A gap over
-  100 ms, or an averaged acceleration below 8.81 m/s², restarts the window.
+- Every sample must have the corrected acceleration within 1 m/s² of gravity, the gyroscope norm
+  at most 0.5 rad/s and a barometer sample no older than 100 ms. Any sample outside these limits
+  restarts the window, as does a gap over 100 ms or an averaged acceleration below 8.81 m/s².
 - There is no timeout; progress appears in `status` and DISARM cancels.
 
 The averaged acceleration, after accelerometer correction and mounting, gives the initial attitude

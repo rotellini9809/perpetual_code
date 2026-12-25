@@ -47,7 +47,8 @@ python tools/run_tests.py --changed             # Only what uncommitted/new file
 (`g++ -MMD`), Python suites on any tool/test-script change, and desktop areas through
 `.pio/tests/desktop_map.json`, which every desktop run refreshes with the project files each
 area executed. Anything it cannot prove unaffected runs (no map yet, a new area, an app file no
-area has run, the test runner itself). Files no host test exercises are listed so they can be
+area has run, the test runner itself). Without `--full` it leaves out the recorded-flight groups
+(`recorded_replay`, `recording`). Files no host test exercises are listed so they can be
 checked on the board.
 
 Runs are independent processes that share no files or settings (each starts its own fixture and
@@ -123,7 +124,7 @@ python tools/device_client.py --port COMy --watch 10    # outgoing Bluetooth SPP
 Close other programs using that port first. These explicit hardware checks show handshake,
 transport identity, recent-reply age and background heartbeat state; Ctrl+C closes the session.
 The [client lifecycle/API](../technical/USB.md#connecting-from-a-pc) is shared by
-the normal replay/download runners and will back the desktop UI.
+the normal replay/download runners and the desktop app.
 
 ## PlatformIO test evaluation
 
@@ -156,12 +157,12 @@ requirement.
 | Hardware source | PC fake acquisition device: missing IMU with healthy barometer, independent freshness/IDs, invalid measurements and timer rollover; USB stale/absent data rendering |
 | Bluetooth diagnostic | Bounded ASCII lines, rejected setters/injected AT commands, exact expected replies, UART rates and independent multi-channel connection snapshots |
 | Storage primitives | CRC known vector/incremental splits, little-endian widths, unchanged v2 image, bounds/alignment, erased ownership and typed failures |
-| Storage transactions | Header 769, start slot 513, sample block 1025, summary 513, recorder close 2049, directory 2082 and configuration 773 interruption cases |
+| Storage transactions | Header 769, start slot 513, sample block 2049, summary 513, recorder close 3073, directory 2114 and configuration 1229 interruption cases |
 | Retention/corruption | 513 deletion cuts, 160 identities/reuse/high-water, 513 quarantine cuts, healthy downloads, occupied corrupt extents, remount/compaction and no silent repair |
 | Hoppino 2..35 s excerpt | 6600 frames through references/HIL, synchronous and queued recording, fresh decoding, frozen config/temperature and three fixture starts |
 
 Case counts describe the current tests, not independent hardware power failures. The standard
-CRC vector is `123456789`; the format fixture hashes to `0xb94a27eca6844a2c`. Quarantine tests
+CRC vector is `123456789`; the format fixture hashes to `0xf00e48afbf5b4dc9`. Quarantine tests
 distinguish normal incomplete tails from committed corruption, I/O failures, unsupported headers
 and damaged directory
 metadata. [Validation](VALIDATION.md) records observed results and their limits.
@@ -254,14 +255,15 @@ supply/soldering/ wiring/control pins before classifying the chip as broken.
 
 `w` first captures and double-reads the sector, checks bounds/alignment, erase, unaligned
 multi-page pseudorandom program/full readback and forbidden 0-to-1 changes, then
-erases/restores/verifies the original sector. Power loss can destroy its original contents. No
-whole-chip erase exists.
+erases/restores/verifies the original sector. Power loss can destroy its original contents. `w`
+never erases the whole chip.
 
 The directory diagnostic tests append, compaction, remount and invalidation, then reports
 `Original directory regions RESTORED and VERIFIED.` Sample extents in its fixtures are metadata
 only and are not accessed. The configuration diagnostic checks armed/invalid-plan no-write
-refusal and replacement/reload, then reports `Original configuration region RESTORED and
-VERIFIED.` Calibration and flight data remain outside those two diagnostics' write regions.
+refusal and replacement/reload, then reports `Original device journal RESTORED and
+VERIFIED.` Calibration lives in that journal and is restored with it; flight data stays outside
+both diagnostics' write regions.
 
 For live usage rather than destructive diagnostics, follow [Simulation](SIMULATION.md)
 and [Recording/download](RECORDING.md). Build/host checks do not qualify electrical
@@ -340,7 +342,8 @@ is faster but lost replies on several PC adapters.
 #### The module does not answer MAIN
 
 `bluetooth status` over USB reports `ready:false`, with `error` and `stage` showing where startup
-stopped. `NO_RESPONSE` at `Handshake` usually means the module is at another baud rate. Recover it
+stopped. `NO_RESPONSE` at `SetupHandshake` (or `Handshake` after a restart) usually means the module is at
+another baud rate. Recover it
 with the [module diagnostic](#module-diagnostic-bluetooth_name_test): `run_bluetooth_name_test.py --scan`
 finds the rate, `module baud 230400` sets it, then flash MAIN again.
 
