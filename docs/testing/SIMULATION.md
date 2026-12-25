@@ -26,8 +26,9 @@ recorded integration tests use these 6600 samples. Time is the `t_us` column in 
 timestamp zero; the last, originally 34.998 s, is now 32 995 000 us. Sample intervals, missing
 values, measurement/estimate values and columns are preserved: BODY acceleration is m/s²,
 gyro rad/s and pressure hPa. This excerpt retains about 8.2 seconds of PAD and 2.8 seconds after detected LANDED,
-including the complete ascent and descent. The untouched original is stored alongside it as
-`datasets/hoppino_VOLO_UFFICIALE_original.csv`; `python tools/replay/trim_hoppino.py`
+including the complete ascent and descent. The original log is stored alongside it as
+`datasets/hoppino_VOLO_UFFICIALE_original.csv`; in both, only the `state` column was renumbered to
+the flight phase numbers (0 PAD … 7 ABORT); `python tools/replay/trim_hoppino.py`
 rebuilds the crop without changing any measurement fields. The recorded replay regression
 compares rotations against the full-log replay (less than 0.1 degree difference after launch).
 Euler roll/yaw remain ill-conditioned near pitch -90 degrees; these are not absolute heading measurements.
@@ -171,7 +172,8 @@ replay stop
 
 This does not run Kalman/detection or write flight logs. It publishes supplied estimates to
 rules using the board's applied plan, not the PC runner's fixture. `phase` is the flight phase
-number (0 PAD … 7 ABORT), the same as the `state` column of the dataset and of flight logs. Each accepted row publishes fresh estimates, nan/inf marks invalid inputs, and gaps over
+number (0 PAD … 7 ABORT), the same as the `state` column of the dataset and of flight logs.
+Each accepted row publishes fresh estimates, nan/inf marks invalid inputs, and gaps over
 100 ms reset relevant untriggered confirmations. The one-rule USB example starts Pyro 1 near
 12551 ms; sensor HIL computes DESCENT near 12553 ms. Different plans naturally differ.
 

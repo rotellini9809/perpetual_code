@@ -92,8 +92,8 @@ Python groups are `clients` (shared connection/protocol, pacing, simulation/Blue
 `replay` (synthetic estimate CSV), `recorded_replay` (navigation/HIL/estimate client against
 Hoppino), and `recording` (synchronous/queued USB recording, real downloader and corruption).
 Raw sensor, pressure and orientation recording checks run through the actual recording/download
-path. Low-level power-cut models stay
-local to their scenarios because their different failure rules are intentional.
+path. Flash fakes, power cuts included (a byte budget), derive from `test/fixtures/FakeFlash.h`;
+only the timing, page-only, header and threaded-recorder fakes stay separate.
 
 C++ sources compile once per changed source/header/compiler/flags, shared across executables.
 Up to four compiler processes run in parallel (`--jobs 1` selects sequential builds).

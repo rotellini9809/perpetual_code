@@ -34,7 +34,7 @@ the [test guide](../testing/README.md). `tools/profile_desktop.py --flight <CSV>
 and plot timing offline.
 
 `tools/docs_screenshots.py` regenerates the guide screenshots in `docs/images/app/` with the PC
-firmware, in English; the sensor window replays `tools/docs_screenshot_sensors.json`. The
+firmware (build it first with `python tools/run_tests.py --suite desktop`), in English; the sensor window replays `tools/docs_screenshot_sensors.json`. The
 simulation and download shots need a real board: `--port COMx`.
 
 `perpetual_app/build.ps1 [-SkipInstall]` deletes any previous ZIP, builds the portable app with
