@@ -5,9 +5,11 @@ diagnostics in [docs/testing/README.md](docs/testing/README.md).
 
 ## Commit, push and delivery
 
-- **Until the user asks to push:** commit finished work locally only. Do not push, tag or bump
-  the umbrella repo.
-- **"Push" means the whole delivery**, in this order:
+- **By default:** commit finished work locally only. Do not push, tag, release or bump the
+  umbrella repo.
+- **"Push"** means only that: push the local commits of `perpetual_code` (and of `perpetual_pcb`
+  if it has any). No tests run for the push, no release, no umbrella bump.
+- **"Do the delivery"** (or "delivery") means the whole procedure, in this order:
   1. **Final check:** `python tools/run_tests.py --full --desktop` must pass.
   2. **Release**, when the app or the firmware changed since the last tag (`git log <tag>..HEAD
      -- perpetual_app src include tools/device_client.py`). Docs-only changes need no release.
