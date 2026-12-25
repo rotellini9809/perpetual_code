@@ -3,28 +3,17 @@
 #include <Arduino.h>
 #include <Servo.h>
 
-struct ServoConfig {
-  uint8_t pin;
-  uint16_t minPulse;
-  uint16_t maxPulse;
-};
-
+// The four servo PWM outputs (channels 1..4). Pulses are clamped to 1000..2000 us; stop() detaches
+// the PWM and drives the pin LOW. Outputs stay detached until the first setPulse().
 class ServoController {
 public:
-  ServoController();
-
   void begin();
   bool setPulse(uint8_t channel, uint16_t microseconds);
   bool stop(uint8_t channel);
 
 private:
-  static constexpr uint8_t CHANNEL_COUNT = 4;
-
-  ServoConfig configs[CHANNEL_COUNT];
-  Servo servoOutputs[CHANNEL_COUNT];
-
-  bool isValidChannel(uint8_t channel) const;
-  uint8_t channelToIndex(uint8_t channel) const;
-  uint16_t clampPulse(uint8_t index, uint16_t microseconds) const;
-  bool attachChannel(uint8_t index, uint16_t initialPulse);
+  static constexpr uint8_t ChannelCount = 4;
+  static constexpr uint16_t MinPulseUs = 1000;
+  static constexpr uint16_t MaxPulseUs = 2000;
+  Servo outputs_[ChannelCount];
 };
