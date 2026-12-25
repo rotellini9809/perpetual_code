@@ -61,6 +61,9 @@ that the firmware owns is described in the [technical docs](../docs/README.md), 
 - **Nothing saves automatically.** Use the generic close confirmation for unsaved rules or
   settings, with no list of changed groups, navigation dots, save-all action or automatic save.
   SIGINT/Ctrl+C skips that confirmation and follows the normal asynchronous cleanup.
+- **Window.** The main window reopens as it was last closed (size, position, screen, maximized),
+  and maximized on the first start. `main.py` restores and saves it, so tests and smoke runs never
+  touch the saved geometry.
 - **One configuration codec (v3)** across firmware, app and exporters. Format changes use an
   explicit fresh start, not legacy decoding or hidden compatibility settings.
 - **Power saving.** The firmware sleeps after five minutes without operational activity, even with

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication,QMessageBox
 from PySide6.QtCore import QTimer,QSettings,QProcess
 from perpetual_app.window import MainWindow,ASSETS
 from perpetual_app.i18n import load_language,use_decimal_point
+WINDOW_GEOMETRY='window/geometry' # QSettings key: size, position, screen and maximized state at the last close.
 
 
 @contextmanager
@@ -82,7 +83,12 @@ def main():
         from perpetual_app.arm_button import ArmButtonPreview
         window=ArmButtonPreview(); window.show()
         with terminal_interrupt(window): return app.exec()
-    window=MainWindow(); window.show()
+    window=MainWindow()
+    # Reopen as the window was last closed; maximized the first time. Smoke tests keep the fixed size.
+    geometry=None if args.smoke_test else window.settings.value(WINDOW_GEOMETRY)
+    if args.smoke_test: window.show()
+    elif geometry is not None and window.restoreGeometry(geometry): window.show()
+    else: window.showMaximized()
     if args.port: QTimer.singleShot(150,lambda:window.controller.connect_port(args.port))
     elif not args.smoke_test: QTimer.singleShot(0,lambda:window.connect_automatically(quiet=True))
     if args.smoke_test:
@@ -103,6 +109,7 @@ def main():
             window._closing=True; window.controller.disconnect(); window.close_timer.start()
         QTimer.singleShot(700,smoke)
     with terminal_interrupt(window): code=app.exec()
+    if not args.smoke_test: window.settings.setValue(WINDOW_GEOMETRY,window.saveGeometry())
     if window.restart_requested: relaunch()
     return code
 
