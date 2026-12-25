@@ -6,25 +6,7 @@
 #include <thread>
 using namespace replay_test;
 using command_test::send;
-struct Device : storage::FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(storage::FlashLayout::Capacity, 255);
-  unsigned programs = 0, erases = 0;
-  bool failProgram = false;
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p, bytes.data()+a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    ++programs; if (failProgram || a > bytes.size() || n > bytes.size()-a) return false;
-    const auto *in = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { assert((bytes[a+i] & in[i]) == in[i]); bytes[a+i] &= in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a%4096 == 0 && a+4096 <= bytes.size()); ++erases;
-    memset(bytes.data()+a, 255, 4096); return true;
-  }
-};
+using Device = test_flash::FakeFlash;
 int main(int argc, char **argv) {
   if (argc > 2 || (argc == 2 && strcmp(argv[1], "--queued"))) return 2;
   Device flash; const timing::Clock clock = nullptr;

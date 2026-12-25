@@ -18,34 +18,12 @@ namespace test_configuration_store {
 using namespace storage;
 using namespace recovery;
 const ValidationLimits limits{1000, 2000, 1000, 60000};
-struct PowerLoss {};
-// Block 0 (device journal) plus a guard region that must never change.
-class MemoryFlash : public FlashDevice {
-public:
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(0x14000, 0xA5);
-  long budget = -1;
-  unsigned writes = 0, erases = 0;
-  bool ioFail = false;
-  MemoryFlash() { std::memset(bytes.data(), 255, FlashLayout::DirectoryA); }
-  void tick() { if (budget == 0) throw PowerLoss{}; if (budget > 0) --budget; }
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (ioFail || a > bytes.size() || n > bytes.size() - a) return false;
-    std::memcpy(p, bytes.data() + a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    if (ioFail) return false;
-    assert(a + n <= FlashLayout::DirectoryA && a % 256 == 0 && n == 256);
-    const auto *source = static_cast<const uint8_t *>(p); ++writes;
-    for (std::size_t i = 0; i < n; ++i) {
-      assert(bytes[a + i] == 255); tick(); bytes[a + i] &= source[i];
-    }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    if (ioFail) return false;
-    assert(a % 4096 == 0 && a < FlashLayout::DirectoryA); ++writes; ++erases;
-    for (unsigned i = 0; i < 4096; ++i) { tick(); bytes[a + i] = 255; }
-    return true;
+using PowerLoss = test_flash::PowerCut;
+// Block 0 (device journal) plus a guard region (0xA5) that must never change.
+struct MemoryFlash : test_flash::FakeFlash {
+  MemoryFlash() : FakeFlash(0x14000, 0xA5) {
+    std::memset(bytes.data(), 255, FlashLayout::DirectoryA);
+    writableEnd = FlashLayout::DirectoryA; wholePages = true; erasedOnly = true;
   }
 };
 Configuration plan() {
@@ -142,7 +120,7 @@ void run() {
   binary::put(semantic.bytes.data() + at + 20, binary::crc(semantic.bytes.data() + at + 256, payload.size() + 2), 4);
   resealHeader(semantic, at); ConfigurationStore invalid(semantic);
   assert(!invalid.load(out, limits) && invalid.error() == ConfigError::InvalidConfiguration);
-  auto io = baseline; io.ioFail = true; ConfigurationStore unavailable(io);
+  auto io = baseline; io.fail = true; ConfigurationStore unavailable(io);
   assert(!unavailable.load(out, limits) && unavailable.error() == ConfigError::Io);
 
   // Settings are separate types: damage to one never touches another.
@@ -451,30 +429,10 @@ void run() {
 
 namespace test_flight_directory {
 using namespace storage;
-struct PowerLoss {};
-class MemoryFlash : public FlashDevice {
-public:
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(FlashLayout::RingBegin, 255);
-  long budget = -1;
-  std::size_t mutations = 0;
-  void tick() { if (budget == 0) throw PowerLoss{}; if (budget > 0) --budget; ++mutations; }
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size() - a) return false;
-    std::memcpy(p, bytes.data() + a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    assert(a >= FlashLayout::DirectoryA && a + n <= FlashLayout::RingBegin && n == 256 && a % 256 == 0);
-    const auto *source = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) {
-      assert((bytes[a + i] & source[i]) == source[i]); tick(); bytes[a + i] &= source[i];
-    }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a >= FlashLayout::DirectoryA && a + 4096 <= FlashLayout::RingBegin && a % 4096 == 0);
-    for (unsigned i = 0; i < 4096; ++i) { tick(); bytes[a + i] = 255; }
-    return true;
-  }
+using PowerLoss = test_flash::PowerCut;
+// The two directory banks, written in whole pages.
+struct MemoryFlash : test_flash::FakeFlash {
+  MemoryFlash() : FakeFlash(FlashLayout::RingBegin) { writableBegin = FlashLayout::DirectoryA; wholePages = true; }
 };
 FlightEntry flight(uint64_t sequence = 1, uint32_t start = FlashLayout::RingBegin) {
   FlightEntry e; e.sequence = sequence; e.start = start; e.allocatedBytes = FlashLayout::BlockBytes; return e;

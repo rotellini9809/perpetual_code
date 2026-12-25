@@ -31,7 +31,7 @@ void run() {
   config.discardDraft(); config.setDisarmed(false);
   assert(strcmp(run.begin(RunMode::Estimates, config), "ARMED") == 0);
   assert(!run.active() && !config.runLocked()); config.setDisarmed(true);
-  const auto mutations = flash.mutations;
+  const auto mutations = flash.writes;
   assert(!run.begin(RunMode::Estimates, config));
   assert(config.runLocked() && !config.hasDraft());
   assert(strcmp(config.beginDraft(), "BUSY") == 0);
@@ -57,7 +57,7 @@ void run() {
   assert(run.progress(RunMode::Sensors).samples == 0);
   assert(run.progress(RunMode::Estimates).samples == 2);
   run.disconnect(); assert(!run.active() && !config.runLocked());
-  assert(flash.mutations == mutations);
+  assert(flash.writes == mutations);
 
   puts("Run/controller tests passed: ownership, settings lock and cancellation.");
 }
@@ -134,7 +134,7 @@ void run() {
   auto polled = runtime.poll(a); assert(!polled.processed && !polled.error && runtime.status().samples == 0);
   assert(!strcmp(other.begin(hardware, 0, 200, calibration), "BUSY"));
   other.stop(); assert(runtime.active() && config.runLocked());
-  const auto writes = flash.mutations;
+  const auto writes = flash.writes;
   for (unsigned n = 0; n < 80; ++n) {
     nowUs = n * 5000;
     sensors::Reading expected;
@@ -165,7 +165,7 @@ void run() {
       assert(a.events.starts[i].rule == b.events.starts[i].rule && a.events.starts[i].timeMs == b.events.starts[i].timeMs);
     assert(!runtime.poll(a).processed && runtime.status().samples == n + 1);
   }
-  assert(capture.samples.size() == 80 && capture.starts == 2 && flash.mutations == writes);
+  assert(capture.samples.size() == 80 && capture.starts == 2 && flash.writes == writes);
   assert(std::all_of(capture.samples.begin(),capture.samples.end(),[&](const storage::FlightSample &s) { return s.batteryMv==BatteryMonitor::fromAdc(2018); }));
   assert(capture.samples[0].values[storage::FlightSample::AccelX] == .125f);
   assert(capture.samples[0].values[storage::FlightSample::PressurePa] == 101325.f && capture.samples[0].baroFresh);
@@ -191,22 +191,7 @@ using command_test::send;
 using namespace replay_test;
 uint32_t nowUs = 0;
 uint32_t clockUs() { return nowUs; }
-struct Nor : storage::FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(storage::FlashLayout::Capacity,255);
-  bool fail=false;
-  unsigned writes = 0;
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (fail || a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p,bytes.data()+a,n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    if (fail || a > bytes.size() || n > bytes.size()-a) return false;
-    ++writes; const auto *source = static_cast<const uint8_t *>(p);
-    for (std::size_t i=0;i<n;++i) { assert((bytes[a+i]&source[i])==source[i]); bytes[a+i]&=source[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override { if (fail) return false; assert(a%4096==0 && a<=bytes.size()-4096); ++writes; memset(bytes.data()+a,255,4096); return true; }
-};
+using Nor = test_flash::FakeFlash;
 struct Checks : flight::PhysicalChecks {
   flight::PhysicalReadiness readiness;
   unsigned calls = 0;
@@ -269,7 +254,7 @@ void run() {
   assert(!physical.preflight(flight::FlightMode::Simulation,false,nullptr,storage::OutputMode::Physical).has(flight::ArmBlocker::OrientationNotReady));
   assert(!physical.releaseServos()); assert(!config.setOrientation(0));
   checks.readiness.imuReady=false; gpio.connected=0;
-  const auto writes=recordingFlash.writes; auto configWrites=flash.mutations;
+  const auto writes=recordingFlash.writes; auto configWrites=flash.writes;
   auto p=physical.preflight(flight::FlightMode::Physical,true,&checks);
   assert(p.has(flight::ArmBlocker::ImuUnavailable) && !p.has(flight::ArmBlocker::BarometerUnavailable));
   assert(p.failedPyros==3 && p.unpreparedServos==1 && gpio.checkedMask==3);
@@ -285,7 +270,7 @@ void run() {
   has(send(usb,"@2 arm"),"\"code\":\"IMU_UNAVAILABLE\"");
   has(send(usb,"@2 arm"),"\"code\":\"IMU_UNAVAILABLE\""); // ID retry performs no new checks.
   assert(physical.state()==flight::ArmingState::Disarmed && !config.runLocked());
-  assert(recordingFlash.writes==writes && flash.mutations==configWrites && recorder.directory().retainedCount()==0);
+  assert(recordingFlash.writes==writes && flash.writes==configWrites && recorder.directory().retainedCount()==0);
   const auto checked=checks.calls;
   has(send(usb,"preflight simulation"),"\"ready\":true"); assert(checks.calls==checked);
   has(send(usb,"arm simulation"),"INVALID_ARGUMENT");
@@ -311,7 +296,7 @@ void run() {
   assert(gpio.positions[0]==1730 && outputs.hasPreview() && !outputs.preparedServos(*config.applied()));
   has(send(usb,"sleep"),"BUSY");
   has(send(usb,"preflight"),"BUSY"); has(send(usb,"sim begin physical"),"BUSY");
-  assert(!gpio.enabled && !gpio.mask && recordingFlash.writes==writes && flash.mutations==configWrites);
+  assert(!gpio.enabled && !gpio.mask && recordingFlash.writes==writes && flash.writes==configWrites);
   has(send(usb,"servo release 1"),"\"pwm\":0");
   assert(!gpio.positions[0] && !outputs.hasPreparation());
   send(usb,"config discard");
@@ -352,7 +337,7 @@ void run() {
   assert(outputs.hasPreparation() && gpio.positions[0]); send(usb,"replay stop");
   has(send(usb,"config orientation -X"),"\"verified\":true");
   assert(outputs.hasPreparation() && gpio.positions[0]);
-  has(send(usb,"config orientation +X"),"\"verified\":true"); configWrites=flash.mutations;
+  has(send(usb,"config orientation +X"),"\"verified\":true"); configWrites=flash.writes;
   checks.readiness.imuReady=false;
   has(send(usb,"arm"),"IMU_UNAVAILABLE"); assert(outputs.hasPreparation());
   router.disconnect(); assert(outputs.hasPreparation()); // A rejected arm/link loss preserves held preparation.
@@ -420,7 +405,7 @@ void run() {
   assert(sim.navigation().phase==recovery::FlightPhase::Boost);
   has(send(usb,"ds"),"DISARM_PROHIBITED_IN_FLIGHT"); assert(sim.active());
   has(send(usb,"sim stop"),"\"active\":false");
-  assert(config.disarmed() && flash.mutations==configWrites);
+  assert(config.disarmed() && flash.writes==configWrites);
   has(send(usb,"replay begin"),"\"active\":true"); has(send(usb,"disarm"),"BUSY");
   has(send(usb,"replay stop"),"\"active\":false");
   // An unfinished servo setup is persistable, but even healthy hardware cannot arm it.
@@ -460,20 +445,7 @@ void run() {
 namespace test_flight_retention {
 using namespace storage;
 using namespace replay_test;
-struct Nor : FlashDevice {
-  std::vector<uint8_t> bytes=std::vector<uint8_t>(FlashLayout::Capacity,255);
-  bool read(uint32_t a,void *p,std::size_t n) override {
-    assert(a<=bytes.size() && n<=bytes.size()-a); memcpy(p,bytes.data()+a,n); return true;
-  }
-  bool program(uint32_t a,const void *p,std::size_t n) override {
-    assert(a<=bytes.size() && n<=bytes.size()-a); const auto *in=static_cast<const uint8_t *>(p);
-    for (std::size_t i=0;i<n;++i) { assert((bytes[a+i]&in[i])==in[i]); bytes[a+i]&=in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a%4096==0 && a+4096<=bytes.size()); memset(bytes.data()+a,255,4096); return true;
-  }
-};
+using Nor = test_flash::FakeFlash;
 void run() {
   MemoryFlash configFlash; ConfigurationStore store(configFlash); assert(store.save(fixture(),limits,true));
   ConfigurationService config(store,limits); config.boot(true); assert(!config.setOrientation(0));

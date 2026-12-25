@@ -3,6 +3,7 @@
 #include <cstdio>
 #include "storage/FlightRecorder.h"
 #include "../fixtures/ReplayFixture.h"
+#include "../fixtures/RecordingErase.h"
 #include <algorithm>
 #include <iostream>
 #include "storage/QueuedRecorder.h"
@@ -14,36 +15,11 @@
 namespace test_flight_recorder {
 using namespace storage;
 using namespace replay_test;
-struct PowerCut {};
-struct MemoryDevice : FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(0x130000, 255); // Directory and ring blocks 0..15.
-  long budget = -1;
-  unsigned programs = 0, erases = 0, failAfterProgram = 0;
-  bool failErase = false, failRead = false;
-  void tick() { if (!budget) throw PowerCut{}; if (budget > 0) --budget; }
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (failRead || a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p, bytes.data()+a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    assert(a >= FlashLayout::DirectoryA && a+n <= bytes.size() && a%256 == 0 && n == 256);
-    ++programs; const auto *source = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { tick(); assert((bytes[a+i] & source[i]) == source[i]); bytes[a+i] &= source[i]; }
-    return programs != failAfterProgram;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a >= FlashLayout::DirectoryA && a+4096 <= bytes.size() && a%4096 == 0);
-    if (a >= FlashLayout::RingBegin) { // A durable reservation must exist before erasing any flight sector.
-      FlightDirectory proof(*this); assert(proof.mount()); bool owned = false;
-      for (std::size_t i = 0; i < proof.count(); ++i) {
-        const auto &e = proof.entries()[i];
-        if (e.status == FlightStatus::Recording && FlightDirectory::overlaps(FlightDirectory::blockOf(e.start), e.allocatedBytes/FlashLayout::BlockBytes, FlightDirectory::blockOf(a), 1)) owned = true;
-      }
-      assert(owned);
-    }
-    ++erases; if (failErase) return false;
-    for (unsigned i = 0; i < 4096; ++i) { tick(); bytes[a+i] = 255; }
-    return true;
+using test_flash::PowerCut;
+// Directory and ring blocks 0..15. Flight sectors are erased only under a Recording reservation.
+struct MemoryDevice : test_flash::FakeFlash {
+  MemoryDevice() : FakeFlash(0x130000) {
+    writableBegin = FlashLayout::DirectoryA; wholePages = true; eraseAllowed = test_flash::reservedForRecording;
   }
 };
 bool begin(FlightRecorder &r) {

@@ -7,19 +7,13 @@ namespace test_imu_calibration {
 using namespace test_arming_controller;
 constexpr float G=9.80665f;
 // The device journal (block 0) only: calibration, identity revocation and settings records.
-struct CalibrationFlash : storage::FlashDevice {
-  std::vector<uint8_t> bytes=std::vector<uint8_t>(storage::FlashLayout::DirectoryA,255); unsigned writes=0; bool tear=false,failRead=false;
-  bool read(uint32_t a,void *p,std::size_t n) override {
-    if (failRead || a+n>bytes.size()) return false;
-    std::memcpy(p,bytes.data()+a,n); return true;
-  }
+struct CalibrationFlash : test_flash::FakeFlash {
+  bool tear=false; // A program writes only its first 17 bytes and fails, like power lost mid-write.
+  CalibrationFlash() : FakeFlash(storage::FlashLayout::DirectoryA) {}
   bool program(uint32_t a,const void *p,std::size_t n) override {
-    assert(a+n<=bytes.size()); ++writes;
-    const auto *b=static_cast<const uint8_t *>(p);
-    for (unsigned i=0;i<(tear?std::min<std::size_t>(17,n):n);++i) bytes[a+i]&=b[i];
-    return !tear;
+    if (!tear) return FakeFlash::program(a,p,n);
+    FakeFlash::program(a,p,std::min<std::size_t>(17,n)); return false;
   }
-  bool eraseSector(uint32_t a) override { assert(a%4096==0 && a<bytes.size()); ++writes; std::memset(bytes.data()+a,255,4096); return true; }
 };
 struct Source : sensors::SensorSource {
   sensors::Reading reading; bool pending=false;

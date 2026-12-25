@@ -2,6 +2,7 @@
 #include "storage/FlightRecorder.h"
 #include "storage/ProfiledFlashDevice.h"
 #include "../fixtures/ReplayFixture.h"
+#include "../fixtures/RecordingErase.h"
 #include <algorithm>
 #include <iostream>
 #include "storage/BinaryEncoding.h"
@@ -10,34 +11,21 @@
 namespace test_storage_lifecycle {
 using namespace storage;
 using namespace replay_test;
-struct Cut {};
-struct Device : FlashDevice {
-  std::vector<uint8_t> bytes=std::vector<uint8_t>(0x130000,255); // Directory and ring blocks 0..15.
-  long budget=-1; unsigned erases=0; bool failProgram=false, corruptAfterProgram=false, corruptReads=false;
+using Cut = test_flash::PowerCut;
+// Directory and ring blocks 0..15. Flight sectors are erased only under a Recording reservation.
+struct Device : test_flash::FakeFlash {
+  bool corruptAfterProgram=false, corruptReads=false; // A ring write makes later ring reads flip a bit.
   FlashError typedCause=FlashError::Verify;
+  Device() : FakeFlash(0x130000) { writableBegin=FlashLayout::DirectoryA; eraseAllowed=test_flash::reservedForRecording; }
   bool read(uint32_t a,void *p,std::size_t n) override {
-    assert(a<=bytes.size() && n<=bytes.size()-a); memcpy(p,bytes.data()+a,n);
+    assert(a<=bytes.size() && n<=bytes.size()-a); if (!FakeFlash::read(a,p,n)) return false;
     if (corruptReads && a>=FlashLayout::DataBegin && n) static_cast<uint8_t *>(p)[0]^=1;
     return true;
   }
   bool program(uint32_t a,const void *p,std::size_t n) override {
-    if (failProgram) return false;
-    assert(a<=bytes.size() && n<=bytes.size()-a); const auto *in=static_cast<const uint8_t *>(p);
-    for (std::size_t i=0;i<n;++i) { if (!budget) throw Cut{}; if (budget>0) --budget; assert((bytes[a+i]&in[i])==in[i]); bytes[a+i]&=in[i]; }
+    if (!FakeFlash::program(a,p,n)) return false;
     if (corruptAfterProgram && a>=FlashLayout::DataBegin) corruptReads=true;
     return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a%4096==0 && a>=FlashLayout::DirectoryA && a+4096<=bytes.size());
-    if (a>=FlashLayout::DataBegin) {
-      FlightDirectory proof(*this); assert(proof.mount()); bool owned=false;
-      for (std::size_t i=0;i<proof.count();++i) {
-        const auto &e=proof.entries()[i];
-        if (e.status==FlightStatus::Recording && FlightDirectory::overlaps(FlightDirectory::blockOf(e.start),e.allocatedBytes/FlashLayout::BlockBytes,FlightDirectory::blockOf(a),1)) owned=true;
-      }
-      assert(owned); // Physical erasure requires the new durable reservation.
-    }
-    ++erases; memset(bytes.data()+a,255,4096); return true;
   }
   FlashFailure lastFailure() const override { FlashFailure f; if (failProgram) f.cause=typedCause; return f; }
 };
@@ -137,29 +125,14 @@ void run() {
 
 namespace test_flight_corruption {
 using namespace storage;
-struct Cut {};
-struct Device : FlashDevice {
-  std::vector<uint8_t> bytes=std::vector<uint8_t>(0x130000,255); // Directory and ring blocks 0..15.
-  long budget=-1;
-  unsigned programs=0, erases=0;
-  bool failProgram=false;
+using Cut = test_flash::PowerCut;
+// Directory and ring blocks 0..15, with one unreadable byte.
+struct Device : test_flash::FakeFlash {
   uint32_t failedRead=UINT32_MAX;
+  Device() : FakeFlash(0x130000) {}
   bool read(uint32_t a,void *p,std::size_t n) override {
     if (a<=failedRead && failedRead-a<n) return false;
-    assert(a<=bytes.size() && n<=bytes.size()-a); memcpy(p,bytes.data()+a,n); return true;
-  }
-  bool program(uint32_t a,const void *p,std::size_t n) override {
-    ++programs; if (failProgram) return false;
-    assert(a<=bytes.size() && n<=bytes.size()-a); const auto *s=static_cast<const uint8_t *>(p);
-    for(std::size_t i=0;i<n;++i) {
-      if (!budget) throw Cut{};
-      if (budget>0) --budget;
-      assert((bytes[a+i]&s[i])==s[i]); bytes[a+i]&=s[i];
-    }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    ++erases; assert(a%4096==0 && a+4096<=bytes.size()); memset(bytes.data()+a,255,4096); return true;
+    assert(a<=bytes.size() && n<=bytes.size()-a); return FakeFlash::read(a,p,n);
   }
 };
 bool begin(FlightRecorder &r) {

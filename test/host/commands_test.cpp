@@ -198,33 +198,14 @@ void run() {
 namespace test_configuration_commands {
 using command_test::send;
 using namespace storage;
-class MemoryFlash : public FlashDevice {
-public:
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(storage::FlashLayout::DirectoryA, 255); // Device journal.
-  unsigned mutations = 0;
-  bool failProgram = false;
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size() - a) return false;
-    memcpy(p, bytes.data() + a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    if (failProgram) return false;
-    assert(a + n <= bytes.size()); ++mutations;
-    const auto *source = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { assert((bytes[a + i] & source[i]) == source[i]); bytes[a + i] &= source[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    assert(a % 4096 == 0 && a + 4096 <= bytes.size()); ++mutations; memset(bytes.data() + a, 255, 4096); return true;
-  }
-};
-const recovery::ValidationLimits limits{1000, 2000, 1000, 3600000};
+using replay_test::MemoryFlash;
+using replay_test::limits;
 
 using command_test::has;
 void run() {
   MemoryFlash flash; ConfigurationStore store(flash); ConfigurationService settings(store, limits); ConfigurationCommands config(settings);
   CommandService usb; usb.setExtension(&config); config.boot(true);
-  assert(!config.configValid() && flash.mutations == 0);
+  assert(!config.configValid() && flash.writes == 0);
   has(send(usb, "config show"), "\"available\":false");
   has(send(usb, "capabilities"), "\"max_rules\":8");
   has(send(usb, "servo set 1 1000 2000"), "NO_DRAFT");
@@ -253,12 +234,12 @@ void run() {
   has(send(usb, "rule delay 10 0"), "\"ok\":true");
   has(send(usb, "pyro set 1 100"), "INVALID_ARGUMENT"); // The pulse is fixed: no per-channel setting.
   has(send(usb, "pyro show 1"), "\"pulse_ms\":1000");
-  has(send(usb, "config validate"), "\"valid\":true"); assert(flash.mutations == 0);
+  has(send(usb, "config validate"), "\"valid\":true"); assert(flash.writes == 0);
   has(send(usb, "@2 config apply"), "\"persisted\":true"); assert(config.configValid());
-  const auto mutations = flash.mutations;
-  has(send(usb, "@2 config apply"), "\"persisted\":true"); assert(flash.mutations == mutations);
+  const auto mutations = flash.writes;
+  has(send(usb, "@2 config apply"), "\"persisted\":true"); assert(flash.writes == mutations);
   has(send(usb, "@3 config show"), "\"available\":true");
-  has(send(usb, "@2 config apply"), "STALE_REQUEST"); assert(flash.mutations == mutations);
+  has(send(usb, "@2 config apply"), "STALE_REQUEST"); assert(flash.writes == mutations);
   ConfigurationService rebootSettings(store, limits); ConfigurationCommands reboot(rebootSettings); reboot.boot(true); assert(reboot.configValid());
   usb.reset(); usb.setExtension(&reboot);
   has(send(usb, "rule show 10"), "Main \\\"example\\\"");
@@ -312,7 +293,7 @@ void run() {
   EstimateReplayCommands replay(settings, run); simulation::HilSession hilSession(settings, run); SensorHilCommands hil(hilSession);
   CommandRouter router(config, replay, hil, settings, run); CommandService usb; usb.setExtension(&router);
 
-  const auto before = flash.mutations;
+  const auto before = flash.writes;
   has(send(usb, "replay sample 0 0 0 0"), "NOT_REPLAYING");
   has(send(usb, "config begin"), "\"ok\":true");
   has(send(usb, "replay begin"), "DRAFT_ACTIVE");
@@ -345,7 +326,7 @@ void run() {
   has(send(usb, "replay stop"), "\"cancelled_pending\":0");
   send(usb, "replay begin"); router.disconnect(); usb.reset();
   has(send(usb, "replay status"), "\"active\":false");
-  assert(flash.mutations == before); // Replay/config inspections never touch flash.
+  assert(flash.writes == before); // Replay/config inspections never touch flash.
   auto maximum = fixture(); maximum.ruleCount = 8;
   for (unsigned i = 0; i < 4; ++i) {
     maximum.pyros[i].pulseMs = 100; maximum.servos[i] = maximum.servos[0];
@@ -464,7 +445,7 @@ void run() {
   CommandRouter router(config, estimates, hil, settings, run);
   CommandService usb; usb.setExtension(&router);
 
-  sourceTests(); mountingTests(); const auto before = flash.mutations;
+  sourceTests(); mountingTests(); const auto before = flash.writes;
   has(send(usb, "hil sample 0 0 0 9.81 0 0 0 101325"), "NOT_REPLAYING");
   send(usb, "config begin"); has(send(usb, "hil begin 0 200 logged_body"), "DRAFT_ACTIVE"); send(usb, "config discard");
   has(send(usb, "hil begin 0 200 raw_axes"), "INVALID_ARGUMENT");
@@ -484,7 +465,7 @@ void run() {
   has(send(usb, "replay begin"), "\"active\":true");
   has(send(usb, "hil begin 0 200 logged_body"), "BUSY"); send(usb, "replay stop");
   send(usb, "hil begin 0 200 logged_body"); router.disconnect(); usb.reset();
-  has(send(usb, "hil status"), "\"active\":false"); assert(flash.mutations == before);
+  has(send(usb, "hil status"), "\"active\":false"); assert(flash.writes == before);
   auto all = fixture(); all.ruleCount = 8;
   for (unsigned i = 0; i < 4; ++i) { all.pyros[i].pulseMs = 100; all.servos[i] = all.servos[0]; }
   for (unsigned i = 0; i < 8; ++i) {
@@ -511,27 +492,10 @@ using command_test::send;
 using namespace replay_test;
 uint32_t elapsedUs = 0;
 uint32_t clockUs() { return elapsedUs; }
-struct Device : storage::FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(storage::FlashLayout::Capacity, 255);
-  unsigned programs = 0, erases = 0;
-  bool failProgram = false;
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    elapsedUs += 10;
-    if (a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p, bytes.data()+a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    elapsedUs += 100;
-    ++programs; if (failProgram || a > bytes.size() || n > bytes.size()-a) return false;
-    const auto *in = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { assert((bytes[a+i] & in[i]) == in[i]); bytes[a+i] &= in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    elapsedUs += 1000;
-    assert(a%4096 == 0 && a+4096 <= bytes.size()); ++erases;
-    memset(bytes.data()+a, 255, 4096); return true;
-  }
+struct Device : test_flash::FakeFlash { // Each access advances the fake clock.
+  bool read(uint32_t a, void *p, std::size_t n) override { elapsedUs += 10; return FakeFlash::read(a, p, n); }
+  bool program(uint32_t a, const void *p, std::size_t n) override { elapsedUs += 100; return FakeFlash::program(a, p, n); }
+  bool eraseSector(uint32_t a) override { elapsedUs += 1000; return FakeFlash::eraseSector(a); }
 };
 
 using command_test::has;
@@ -810,7 +774,7 @@ void run() {
   pending=true; has(send(usb,"sleep"),"BUSY"); pending=false; assert(!hardware.sleeps);
   hardware.sleepError="SENSOR_SLEEP_FAILED";
   has(send(usb,"sleep"),"SENSOR_SLEEP_FAILED"); assert(!power.sleeping()); hardware.sleepError=nullptr;
-  const auto writes=flash.mutations;
+  const auto writes=flash.writes;
   has(send(usb,"sleep"),"\"power_mode\":\"sleeping\""); assert(hardware.sleeps==2);
   has(send(bt,"sleep"),"\"power_mode\":\"sleeping\""); assert(hardware.sleeps==2);
   for (const char *command : {"ping","status","info","help","capabilities","control status","bluetooth status","sim status","sim timing","sim events"})
@@ -824,7 +788,7 @@ void run() {
   hardware.wakeError="FLASH_WAKE_FAILED"; has(send(bt,"wake"),"FLASH_WAKE_FAILED"); assert(power.sleeping());
   hardware.wakeError=nullptr; has(send(bt,"config begin"),"\"draft_active\":true");
   assert(!power.sleeping() && settings.hasDraft()); send(bt,"config discard");
-  assert(flash.mutations==writes);
+  assert(flash.writes==writes);
   // A connected client can keep polling for five minutes without preventing sleep.
   for (unsigned i=0;i<300;++i) {
     assert(!power.sleeping()); powerMs+=1000;
@@ -840,7 +804,7 @@ void run() {
   powerMs+=PowerManager::IdleMs*2; router.pollPower(); assert(!power.sleeping());
   send(usb,"sim stop"); powerMs+=PowerManager::IdleMs-1; router.pollPower(); assert(!power.sleeping());
   ++powerMs; router.pollPower(); assert(power.sleeping());
-  send(usb,"wake"); assert(!power.sleeping() && flash.mutations==writes);
+  send(usb,"wake"); assert(!power.sleeping() && flash.writes==writes);
   puts("Dual transport passed: independent framing/retries/backpressure, shared ownership and source-specific disconnect/takeover.");
 }
 }

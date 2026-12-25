@@ -20,23 +20,7 @@
 // Each namespace isolates one component scenario and its fault model.
 namespace test_storage_encoding {
 using namespace storage;
-struct Device : FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(0x40000, 255);
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p, bytes.data()+a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size()-a) return false;
-    const auto *in = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { assert((bytes[a+i] & in[i]) == in[i]); bytes[a+i] &= in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    if (a%4096 || a > bytes.size() || 4096 > bytes.size()-a) return false;
-    memset(bytes.data()+a, 255, 4096); return true;
-  }
-};
+struct Device : test_flash::FakeFlash { Device() : FakeFlash(0x40000) {} };
 void formatFixture(Device &flash) {
   const auto config = replay_test::fixture();
   ConfigurationStore settings(flash); assert(settings.save(config, replay_test::limits, true));
@@ -157,17 +141,10 @@ void run() {
 
 namespace test_flight_summary {
 using namespace storage;
-struct Cut {};
-struct Device : FlashDevice {
-  std::vector<uint8_t> bytes=std::vector<uint8_t>(0x31000,255);
-  long budget=-1; unsigned writes=0;
-  bool read(uint32_t a,void *p,std::size_t n) override { memcpy(p,bytes.data()+a,n); return true; }
-  bool program(uint32_t a,const void *p,std::size_t n) override {
-    ++writes; const auto *in=static_cast<const uint8_t *>(p);
-    for (std::size_t i=0;i<n;++i) { if (!budget) throw Cut{}; if (budget>0) --budget; assert((bytes[a+i]&in[i])==in[i]); bytes[a+i]&=in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t) override { assert(false); return false; }
+using Cut = test_flash::PowerCut;
+struct Device : test_flash::FakeFlash {
+  Device() : FakeFlash(0x31000) {}
+  bool eraseSector(uint32_t) override { assert(false); return false; } // The summary is never erased.
 };
 void run() {
   constexpr uint32_t address=0x30400, header=0x30000, checksum=0x13572468;
@@ -208,18 +185,16 @@ void run() {
 
 namespace test_flight_sample_store {
 using namespace storage;
-struct Cut {};
-struct MemoryFlash : FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(0x50000, 255); // Ring blocks 0..1 (resized for wrap tests).
-  long budget = -1;
-  unsigned writes = 0, erasePolls = 0, eraseLatency = 0;
-  bool failRead = false, failProgram = false, erasing = false;
+using Cut = test_flash::PowerCut;
+// Ring blocks 0..1 (resized for wrap tests), written in whole pages and erased a block at a time.
+struct MemoryFlash : test_flash::FakeFlash {
+  unsigned erasePolls = 0, eraseLatency = 0;
+  bool erasing = false;
   uint32_t eraseAt = 0;
-  unsigned failAfterProgram = 0;
+  MemoryFlash() : FakeFlash(0x50000) { writableBegin = FlashLayout::RingBegin; wholePages = true; }
   bool read(uint32_t a, void *p, std::size_t n) override {
     assert(!erasing); // Nothing may touch the flash during an erase.
-    if (failRead || a > bytes.size() || n > bytes.size() - a) return false;
-    memcpy(p, bytes.data() + a, n); return true;
+    return FakeFlash::read(a, p, n);
   }
   bool startBlockErase(uint32_t a) override {
     assert(!erasing && a >= FlashLayout::RingBegin && a % FlashLayout::BlockBytes == 0);
@@ -230,17 +205,7 @@ struct MemoryFlash : FlashDevice {
     if (erasing && !erasePolls--) { memset(bytes.data() + eraseAt, 255, FlashLayout::BlockBytes); erasing = false; done = true; }
     return true;
   }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    assert(!erasing && a >= FlashLayout::RingBegin && a + n <= bytes.size() && n == 256 && a % 256 == 0);
-    if (failProgram) return false;
-    ++writes; const auto *in = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) {
-      if (budget == 0) throw Cut{};
-      if (budget > 0) --budget;
-      assert((bytes[a+i] & in[i]) == in[i]); bytes[a+i] &= in[i];
-    }
-    return writes != failAfterProgram;
-  }
+  bool program(uint32_t a, const void *p, std::size_t n) override { assert(!erasing); return FakeFlash::program(a, p, n); }
   bool eraseSector(uint32_t) override { assert(false); return false; }
 };
 // Firmware-equivalent floats: the driver converts codes with these float constants.

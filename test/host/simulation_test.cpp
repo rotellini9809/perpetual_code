@@ -29,7 +29,7 @@ void run() {
   errorIs(session.begin(0, 0), "INVALID_ARGUMENT");
   errorIs(session.begin(std::numeric_limits<float>::quiet_NaN(), 200), "INVALID_ARGUMENT");
   assert(!session.active() && !config.runLocked());
-  const auto writes = flash.mutations;
+  const auto writes = flash.writes;
   assert(!session.begin(0, 200)); assert(config.runLocked());
   errorIs(second.begin(0, 200), "BUSY");
   second.stop(); assert(session.active() && config.runLocked());
@@ -114,7 +114,7 @@ void run() {
   assert(slow.timing().step.maxUs == 6000 && slow.timing().compute.maxUs == 3000 && slow.timing().overBudget == 1);
   errorIs(slow.sample(0, accel, gyro, 101325, result), "INVALID_TIMESTAMP");
   assert(slow.timing().step.count == 1 && slow.timing().overBudget == 1); slow.stop();
-  assert(flash.mutations == writes);
+  assert(flash.writes == writes);
   puts("HIL session tests passed without USB: lifecycle, ownership, timestamps, calibration and timing.");
 }
 } // namespace test_hil_session
@@ -127,24 +127,7 @@ uint32_t nowUs = 0;
 uint32_t clockUs() { return nowUs; }
 
 using command_test::has;
-struct Device : storage::FlashDevice {
-  std::vector<uint8_t> bytes = std::vector<uint8_t>(storage::FlashLayout::Capacity, 255);
-  unsigned writes = 0; bool fail = false;
-  bool read(uint32_t a, void *p, std::size_t n) override {
-    if (a > bytes.size() || n > bytes.size()-a) return false;
-    memcpy(p, bytes.data()+a, n); return true;
-  }
-  bool program(uint32_t a, const void *p, std::size_t n) override {
-    if (fail || a > bytes.size() || n > bytes.size()-a) return false;
-    ++writes; const auto *in = static_cast<const uint8_t *>(p);
-    for (std::size_t i = 0; i < n; ++i) { assert((bytes[a+i]&in[i]) == in[i]); bytes[a+i] &= in[i]; }
-    return true;
-  }
-  bool eraseSector(uint32_t a) override {
-    if (fail || a%4096 || a > bytes.size()-4096) return false;
-    ++writes; memset(bytes.data()+a,255,4096); return true;
-  }
-};
+using Device = test_flash::FakeFlash;
 void run() {
   sensors::SimulatedSensorSource source(clockUs); sensors::Reading reading;
   assert(!source.poll(reading)); nowUs = 0xFFFFF000u; source.start();
@@ -210,11 +193,11 @@ void run() {
   assert(!sim.begin()); assert(sim.poll()); nowUs += 17000; assert(sim.poll());
   assert(sim.missed() == 2 && sim.status().samples == 2 && sim.status().timeMs == 15);
   sim.stop(); assert(std::string(sim.reason()) == "stopped" && !config.runLocked());
-  assert(!sim.begin(true)); flash.fail = true;
+  assert(!sim.begin(true)); flash.failProgram = flash.failErase = true;
   for (unsigned i=0; i<15; ++i) { nowUs += 5000; sim.poll(); }
   // These PAD samples are still in RAM; the failure appears when close writes the history.
   assert(sim.active() && sim.status().recordingError == storage::RecorderError::None);
-  sim.stop(); assert(sim.status().recordingError != storage::RecorderError::None); flash.fail = false;
+  sim.stop(); assert(sim.status().recordingError != storage::RecorderError::None); flash.failProgram = flash.failErase = false;
   has(send(usb,"sim timing"),"\"period_us\":5000");
   has(send(usb,"sim stop extra"),"INVALID_ARGUMENT");
   assert(recorder.initialize()); // Recover the preceding injected storage failure.

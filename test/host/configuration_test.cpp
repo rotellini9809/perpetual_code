@@ -320,7 +320,7 @@ void run() {
   MemoryFlash flash; storage::ConfigurationStore store(flash);
   assert(store.save(fixture(), limits, true));
   ConfigurationService config(store, limits); config.boot(true);
-  const auto writes = flash.mutations;
+  const auto writes = flash.writes;
   const auto applied = encoded(*config.applied());
   recovery::Condition condition;
   using recovery::OutputKind;
@@ -340,7 +340,7 @@ void run() {
     const auto before = encoded(config.view(true));
     for (auto &edit : edits) assert(strcmp(edit(), error) == 0);
     assert(encoded(config.view(true)) == before && encoded(*config.applied()) == applied);
-    assert(flash.mutations == writes);
+    assert(flash.writes == writes);
   };
   guarded("NO_DRAFT");
   assert(!config.beginDraft()); config.setDisarmed(false); guarded("ARMED");
@@ -380,7 +380,7 @@ void run() {
   assert(!config.renameRule(10, "Service edit")); assert(!config.setRuleDelay(10, 20));
   assert(!config.setServo(1, 1100, 1900));
   assert(config.validateDraft().ok());
-  assert(encoded(*config.applied()) == applied && flash.mutations == writes);
+  assert(encoded(*config.applied()) == applied && flash.writes == writes);
   assert(!config.apply());
   ConfigurationService reboot(store, limits); reboot.boot(true);
   assert(reboot.applied() && reboot.applied()->servos[0].initialUs == 1100);
