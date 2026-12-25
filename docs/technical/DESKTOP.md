@@ -33,6 +33,10 @@ The desktop tests (`test/integration/desktop_*.py`, one area per process) are ru
 the [test guide](../testing/README.md). `tools/profile_desktop.py --flight <CSV>` measures page
 and plot timing offline.
 
+`tools/docs_screenshots.py` regenerates the guide screenshots in `docs/images/app/` with the PC
+firmware, in English; the sensor window replays `tools/docs_screenshot_sensors.json`. The
+simulation and download shots need a real board: `--port COMx`.
+
 `perpetual_app/build.ps1 [-SkipInstall]` deletes any previous ZIP, builds the portable app with
 PyInstaller into `.pio/desktop_dist/Perpetual/` and runs `package.py`, which adds
 [PORTABLE.txt](../../perpetual_app/PORTABLE.txt) as `README.txt` plus the dependency license
