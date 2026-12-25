@@ -1,6 +1,6 @@
 ---
 name: docs-auditor
-description: Read-only audit of the Perpetual documentation against the code. Use it before a release (on the changes since the last tag) or when asked for a docs audit (whole docs). It reports stale, wrong or missing documentation with file and line; it never edits files.
+description: Read-only audit of the Perpetual documentation against the code. Use it before a release (on the changes since the last tag) or when asked for a docs audit (whole docs). It reports wrong, stale or missing documentation and what to simplify (strict for the READMEs and the app guide, relaxed for the testing diaries), with file and line; it never edits files.
 tools: Read, Grep, Glob, Bash
 ---
 
