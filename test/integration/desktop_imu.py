@@ -38,7 +38,7 @@ def check_imu(app,wait,native):
             assert window.dashboard_page.readiness_table.item(index,0).text()=='Calibrazione IMU assente · Nessuna calibrazione salvata. · Apri calibrazione'
             assert not window.dashboard_page.arm_button.isEnabled()
             window.dashboard_page.open_preflight_item(index,0)
-            assert window.pages.currentIndex()==1 and window.configuration_page.tabs.currentWidget() is page
+            assert window.pages.currentIndex()==1 and window.configuration_page.tabs.currentWidget() is window.configuration_page.imu_tab
             assert page.begin_button.isEnabled() and not page.verify_button.isEnabled()
             page.begin_button.click(); wait(lambda:not s.foreground)
             assert s.imu_calibration['active'] and not s.editable and not page.begin_button.isEnabled()

@@ -16,7 +16,7 @@ class RecordedFlightsPage(QWidget):
     def __init__(self,controller):
         super().__init__(); self.controller=controller
         self._flight_path=None; self._flight_entries=None
-        _,box=create_page(t('Recorded flights'),t('Read the flights stored on the board or open a CSV you already downloaded.'),self)
+        _,box=create_page(t('Recorded flights'),'',self)
         self.list_flights_button=button(t('Read flights from board'),self.controller.list_flights,'primary')
         self.download_button=button(t('Download selected'),self.download_selected)
         self.open_flight_button=button(t('Open local CSV'),self.open_local)
@@ -64,7 +64,7 @@ class RecordedFlightsPage(QWidget):
         self.flight_orientation=FlightPlot([(4,'Roll','°','#3c70b8',0),(5,'Pitch','°','#1d8b7e',0),(6,'Yaw','°','#a36db1',0)],angular=True)
         self.flight_rates.setToolTip(t('Gyroscope components around the BODY X/Y/Z axes, converted from rad/s to °/s. They are not the derivatives of the Euler angles.'))
         body.addWidget(self.flight_orientation)
-        orientation_note=label(t('ZYX Euler angles in the frame with +X up. Zero means the rocket nose up with a reference rotation around its own axis.'),'hint')
+        orientation_note=label(t('ZYX angles, +X up; zero = nose up.'),'hint')
         orientation_note.setWordWrap(True); orientation_note.setStyleSheet('color: #929da8; font-size: 12px;')
         body.addWidget(orientation_note); box.addWidget(frame)
         frame,body=card(t('Battery voltage'))

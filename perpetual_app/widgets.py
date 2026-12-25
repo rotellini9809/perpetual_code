@@ -34,7 +34,8 @@ def button(text, callback=None, kind=None):
 def create_page(title,subtitle,widget=None):
     widget=widget if widget is not None else QWidget(); widget.setObjectName('canvas')
     layout=QVBoxLayout(widget); layout.setContentsMargins(0,0,0,0); layout.setSpacing(18)
-    layout.addWidget(label(title,'title')); sub=label(subtitle,'subtitle'); sub.setWordWrap(True); layout.addWidget(sub)
+    layout.addWidget(label(title,'title'))
+    if subtitle: sub=label(subtitle,'subtitle'); sub.setWordWrap(True); layout.addWidget(sub)
     return widget,layout
 
 

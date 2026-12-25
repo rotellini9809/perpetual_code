@@ -21,7 +21,7 @@ class SettingsPage(QWidget):
 
     def __init__(self,controller):
         super().__init__(); self.controller=controller; self._rendered_machine=None; self._rendered_surfaces=None
-        _,box=create_page(t('Settings'),t('Board orientation, state machine and device management. Operations are available with the board connected, disarmed and idle.'),self)
+        _,box=create_page(t('Settings'),t('Editable with the board connected, disarmed and idle.'),self)
         frame,body=setting_card(t('Board orientation')); box.addWidget(frame)
         self.orientation_panel=OrientationPanel(self.controller); body.addWidget(self.orientation_panel)
         self.machine_save=button(t('Save'),lambda:self.controller.save_machine(self.bistage_enabled.isChecked(),self.bistage_min_speed.value()),'saveAction')
@@ -67,7 +67,7 @@ class SettingsPage(QWidget):
         self.bluetooth_suffix.textChanged.connect(lambda _:self._render_bluetooth(self.controller.state))
         self.bluetooth_default=button(t('Restore "Perpetual"'),lambda:self.controller.rename_bluetooth('default'))
         body.addLayout(row(label('Perpetual-','settingsDescription'),self.bluetooth_suffix,self.bluetooth_default,None))
-        hint=label(t('Up to 4 letters, digits or -. The module restarts to apply the name: over Bluetooth the app reconnects by itself. The BLE name gets "_BLE". Windows shows the old name until you remove and pair the board again; the connection keeps working.'),'hint')
+        hint=label(t('Up to 4 letters, digits or -. The module restarts to apply it; Windows may show the old name until you pair the board again.'),'hint')
         hint.setWordWrap(True); body.addWidget(hint)
         self.language_apply=button(t('Apply'),self._apply_language,'saveAction'); self.applied_language=language()
         frame,body=setting_card(t('Language'),self.language_apply); box.addWidget(frame)
@@ -77,7 +77,7 @@ class SettingsPage(QWidget):
         self.language.currentIndexChanged.connect(lambda _:self.language_apply.setEnabled(self.language.currentData()!=self.applied_language))
         self.language_apply.setEnabled(False)
         body.addLayout(row(self.language,None))
-        hint=label(t('The new language is applied when Perpetual restarts. Error messages stay in English.'),'hint'); hint.setWordWrap(True); body.addWidget(hint)
+        hint=label(t('Applied when Perpetual restarts.'),'hint'); hint.setWordWrap(True); body.addWidget(hint)
         actions=[(t('Factory reset'),t('Restores the board to its default settings.'),
                   t('Recorded flights, the IMU calibration and the Bluetooth name are kept.'),t('Reset'),False),
                  (t('Format memory'),t('Deletes all recorded flights and frees the space.'),

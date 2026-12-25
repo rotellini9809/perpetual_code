@@ -41,6 +41,7 @@ class MainWindow(QMainWindow):
         self.settings_page.language_selected.connect(self.change_language)
         # Same order as the sidebar and the *_PAGE indices in controller.py.
         for page in (self.dashboard_page,self.configuration_page,self._simulation(),self.recorded_flights_page,self.settings_page,self._console()):
+            if page is self.configuration_page: self.pages.addWidget(page); continue # Fixed page: only its lists scroll.
             scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(page); self.pages.addWidget(scroll)
         self.feedback=label(t('Connect the board to start.'),'hint'); self.feedback.setWordWrap(True); content.addWidget(self.feedback)
         self.controller.changed.connect(self.render)
@@ -97,7 +98,7 @@ class MainWindow(QMainWindow):
             self.pages.widget(SETTINGS_PAGE).ensureWidgetVisible(target)
 
     def open_imu_calibration(self):
-        self.navigate(CONFIGURATION_PAGE); self.configuration_page.tabs.setCurrentWidget(self.configuration_page.imu_page)
+        self.navigate(CONFIGURATION_PAGE); self.configuration_page.tabs.setCurrentWidget(self.configuration_page.imu_tab)
 
     def open_servo_editor(self,channel,edit):
         self.navigate(CONFIGURATION_PAGE); self.configuration_page.show_servo(channel,edit=edit)
@@ -107,7 +108,7 @@ class MainWindow(QMainWindow):
         self._sensor_details.show(); self._sensor_details.raise_(); self._sensor_details.activateWindow()
 
     def _simulation(self):
-        page,box=create_page(t('Test and simulation'),t('Simulate the flight with the state machine saved on the board: normal Hoppino or a bistage test with two BOOSTs.'))
+        page,box=create_page(t('Test and simulation'),t('Simulates a flight with the state machine saved on the board.'))
         setup,body=card(); box.addWidget(setup)
         self.sim_physical=QCheckBox(t('Physical outputs')); self.sim_physical.setToolTip(t('During the simulation it really drives servos and pyros'))
         self.sim_record=QCheckBox(t('Record to memory')); self.sim_record.setToolTip(t('Requires memory preparation; existing flights are kept.'))
@@ -127,7 +128,7 @@ class MainWindow(QMainWindow):
         self.sim_blocker=label('','hint'); self.sim_blocker.setWordWrap(True); body.addWidget(self.sim_blocker)
         self.sim_progress=QProgressBar(); self.sim_progress.setRange(0,1); self.sim_progress.setValue(0); body.addWidget(self.sim_progress)
         self.sim_summary=label(t('No simulation started.'),'hint'); body.addWidget(self.sim_summary)
-        self.sim_phase=Metric(t('Computed phase')); self.sim_altitude=Metric(t('Altitude'),t('Meters from the launch')); self.sim_samples=Metric(t('Samples'),t('Data processed by the board'))
+        self.sim_phase=Metric(t('Computed phase')); self.sim_altitude=Metric(t('Altitude')); self.sim_samples=Metric(t('Samples'))
         box.addLayout(row(self.sim_phase,self.sim_altitude,self.sim_samples))
         self.event_table=table([t('TIME'),t('EVENT'),t('CHANNEL / RULE')]); self.event_table.setMinimumHeight(140); box.addWidget(self.event_table)
         return page
@@ -141,7 +142,7 @@ class MainWindow(QMainWindow):
         self.navigate(DASHBOARD_PAGE); self.dashboard_page.preflight_button.click()
 
     def _console(self):
-        page,box=create_page('Console',t('Manual requests and board replies.'))
+        page,box=create_page('Console','')
         self.command_input=QLineEdit(); self.command_input.setPlaceholderText(t('E.g. status, config show, sim timing…')); self.command_input.returnPressed.connect(self.send_console)
         self.command_send=button(t('Send'),self.send_console,'primary')
         box.addLayout(row(self.command_input,self.command_send,button(t('Clear'),lambda:self.console.clear())))

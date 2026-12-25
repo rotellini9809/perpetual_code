@@ -26,7 +26,7 @@ class SurfaceDialog(QDialog):
         layout.addLayout(row(button(t('Edit'),self.edit_condition),button(t('Remove'),self.remove_condition),None))
         hint=label(t('Control is allowed while all conditions are true. When one is not satisfied, in ABORT or with an invalid estimate, the control surfaces return to 0%. No delays apply.'),'hint')
         hint.setWordWrap(True); layout.addWidget(hint)
-        hint=label(t('The general enable is in Settings. Selecting no servo removes the control surface assignment.'),'hint'); hint.setWordWrap(True); layout.addWidget(hint)
+        hint=label(t('Enabled in Settings. With no servo selected the control surfaces are removed.'),'hint'); hint.setWordWrap(True); layout.addWidget(hint)
         buttons(self,layout,self.finish); self.render()
 
     def render(self): fill_table(self.conditions,[(condition_text(condition,self.rules),) for condition in self.rule['conditions']])

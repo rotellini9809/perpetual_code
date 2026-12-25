@@ -1,7 +1,7 @@
 """Configuration page: rule/channel editing and local draft presentation."""
 from copy import deepcopy
 from PySide6.QtCore import Qt,QItemSelection,QItemSelectionModel
-from PySide6.QtWidgets import QWidget,QFrame,QVBoxLayout,QHBoxLayout,QTabWidget,QTreeWidget,QTreeWidgetItem,QHeaderView,QMessageBox
+from PySide6.QtWidgets import QWidget,QFrame,QVBoxLayout,QHBoxLayout,QTabWidget,QTreeWidget,QTreeWidgetItem,QHeaderView,QMessageBox,QScrollArea
 from .configuration import condition_text,rule_label,next_rule_id
 from .dialogs import RuleDialog,ChannelDialog
 from .surface_dialog import SurfaceDialog
@@ -61,10 +61,8 @@ class ConfigurationPage(QWidget):
     def __init__(self,controller):
         super().__init__(); self.controller=controller; self._rendered_plan=None; self._rendered_pulse=None; self.channel_buttons=[]
         self.setObjectName('canvas'); box=QVBoxLayout(self); box.setContentsMargins(0,0,0,0); box.setSpacing(18)
-        title,subtitle=t('Configuration'),t('Deployment rules and channels. Changes stay in a local draft until Apply.')
         self.reload_config=button(t('Reload from board'),self.reload_configuration)
-        box.addWidget(label(title,'title'))
-        sub=label(subtitle,'subtitle'); sub.setWordWrap(True); box.addWidget(sub)
+        box.addWidget(label(t('Configuration'),'title'))
         self.servo_notice=label('','hint'); self.servo_notice.setWordWrap(True); box.addWidget(self.servo_notice)
         tabs=QTabWidget(); self.tabs=tabs; box.addWidget(tabs,1)
         tabs.setCornerWidget(self.reload_config,Qt.TopRightCorner)
@@ -82,8 +80,16 @@ class ConfigurationPage(QWidget):
         self.surface_button=button(t('Configure control surfaces'),self.edit_surfaces); self.surface_button.hide()
         rule_box.addLayout(row(self.add_rule_button,self.surface_button,self.edit_rule_button,self.remove_rule_button,None))
         tabs.addTab(rules,t('Rules')); tabs.addTab(channels,t('Channels')); tabs.setCurrentIndex(0)
-        self.imu_page=ImuCalibrationPage(controller); tabs.addTab(self.imu_page,t('IMU calibration'))
-        self.attach_footer(box)
+        # The page never scrolls (window.py): the rules tree and channels table scroll themselves,
+        # and the taller IMU tab gets its own scroll area so it does not set the page height.
+        self.imu_page=ImuCalibrationPage(controller); self.imu_page.setObjectName('canvas'); self.imu_tab=QScrollArea(); self.imu_tab.setWidgetResizable(True); self.imu_tab.setFrameShape(QFrame.NoFrame)
+        self.imu_tab.setWidget(self.imu_page); tabs.addTab(self.imu_tab,t('IMU calibration'))
+        self.attach_footer(box); self._draft_pending=False
+        tabs.currentChanged.connect(lambda _:self.show_draft_bar())
+
+    def show_draft_bar(self):
+        # The draft holds rules and channels only, so its bar stays off the IMU calibration tab.
+        self.draft_bar.setVisible(self._draft_pending and self.tabs.currentWidget() is not self.imu_tab)
 
     def attach_footer(self,layout):
         self.draft_bar=QFrame(); self.draft_bar.setObjectName('draftBar'); box=QHBoxLayout(self.draft_bar); box.setContentsMargins(16,12,16,12)
@@ -95,7 +101,7 @@ class ConfigurationPage(QWidget):
 
     def render(self,state):
         self.imu_page.render(state)
-        self.draft_bar.setVisible(state.dirty or state.staged)
+        self._draft_pending=bool(state.dirty or state.staged); self.show_draft_bar()
         self.apply_button.setEnabled(state.editable and state.dirty)
         self.discard_button.setEnabled(not state.foreground)
         self.reload_config.setEnabled(state.connected and not state.foreground)
@@ -107,7 +113,7 @@ class ConfigurationPage(QWidget):
         self.add_rule_button.setEnabled(editable and not full)
         self.add_rule_button.setToolTip(t('Rule limit reached: at most {count} rules',count=MAX_RULES) if full else '')
         missing=[f'SERVO {i+1}' for i,servo in enumerate(plan.servos) if (plan.assigned('servo',i+1) or plan.surface_channel(i+1)) and not servo['calibrated']] if plan else []
-        self.servo_notice.setText(t('{servos}: positions to configure in Channels. Rules can be saved; real arming requires the servos to be configured.',servos=', '.join(missing)))
+        self.servo_notice.setText(t('{servos}: set the positions in Channels before arming.',servos=', '.join(missing)))
         self.servo_notice.setVisible(bool(missing))
         pulse=state.capabilities.get('pyro_pulse_ms',1000)
         if plan==self._rendered_plan and pulse==self._rendered_pulse: return
@@ -138,10 +144,11 @@ class ConfigurationPage(QWidget):
         selected=self.selected_rule()
         self.rules_tree.clear()
         if plan.surfaces['channel_mask'] or plan.surfaces['conditions']:
-            names=', '.join(f'SERVO {i}' for i in range(1,5) if plan.surface_channel(i)) or t('No channel')
-            item=QTreeWidgetItem([t('Control surfaces'), t('Continuous AND control · {channels}',channels=names)]); item.setData(0,Qt.ItemDataRole.UserRole,'surfaces')
+            channels=[i for i in range(1,5) if plan.surface_channel(i)]
+            item=QTreeWidgetItem([t('Control surfaces'), t('Continuous AND control · {count} outputs',count=len(channels))]); item.setData(0,Qt.ItemDataRole.UserRole,'surfaces')
             self.rules_tree.addTopLevelItem(item)
             for condition in plan.surfaces['conditions']: QTreeWidgetItem(item,[t('Condition · AND'),condition_text(condition,plan.rules)])
+            for channel in channels: QTreeWidgetItem(item,[f'SERVO {channel}',t('Continuous control')])
             item.setExpanded(True)
         for rule in plan.rules:
             item=QTreeWidgetItem([rule_label(plan.rules,rule['id']),t('Delay {delay} ms · {count} outputs',delay=rule['delay_ms'],count=len(rule['outputs']))])

@@ -25,7 +25,7 @@ class DashboardPage(QWidget):
 
     def __init__(self,controller):
         super().__init__(); self.controller=controller
-        _,box=create_page(t('Flight preparation'),t('Configuration, sensors and checks required before arming.'),self)
+        _,box=create_page(t('Flight preparation'),'',self)
         self.power_badge=label('POWER SAVE ACTIVE','powerSaveBadge')
         self.power_badge.setSizePolicy(QSizePolicy.Fixed,QSizePolicy.Fixed); self.power_badge.hide()
         box.insertLayout(0,row(box.takeAt(0).widget(),None,self.power_badge))

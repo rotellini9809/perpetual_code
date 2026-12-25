@@ -162,7 +162,12 @@ is cleared for a new connection.
   unsaved edits stay in the local draft. A configuration draft left open on the board by a failed
   Apply must be applied or discarded first.
 
-**Control surfaces.** The continuous AND gate belongs to Configuration → Rules. Servos reserved for
+**Layout.** The Configuration page itself never scrolls: the rules tree and channels table scroll
+inside their cards, and the IMU calibration tab has its own scroll area. The draft bar (Apply/
+Discard) appears only on the Rules and Channels tabs, never on IMU calibration.
+
+**Control surfaces.** The continuous AND gate belongs to Configuration → Rules. Its servos are listed
+as output rows under the conditions, like the outputs of ordinary rules. Servos reserved for
 control surfaces cannot belong to ordinary rules. Endpoint captions are Closed 0% / Open 100%. Helpers
 live in `surfaces.py`, the editor in `surface_dialog.py`.
 
