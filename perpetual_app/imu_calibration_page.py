@@ -1,7 +1,7 @@
 """Guided IMU acquisition; acceptance and saved approval belong to firmware."""
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFrame,QProgressBar,QSizePolicy
-from .widgets import label,button,card,row
+from .widgets import label,button,card,row,restyle
 from .orientation import board_preview
 from .i18n import t
 
@@ -10,7 +10,7 @@ STATES={'invalid':'Recalibration required','identity':'Identity (default)','abse
 CAUSES={'VERIFICATION_FAILED':'Validation failed: repeat the six-face calibration. Identity is permanently disabled.', 'IDENTITY':'No custom calibration saved: zero bias and unit scale.', 'MISSING':'No calibration saved.', 'AFTER_BOOST':'Verification required after the flight.',
         'FLIGHT_OR_RESET':'Verification required after a flight or a restart while armed.',
         'NOT_VERIFIED':'The saved coefficients must be verified.'}
-TONES={'verified':'ok','required':'warn','identity':'warn','absent':'bad','invalid':'bad'} # Status colour, also used by the Dashboard row.
+TONES={'verified':'ok','required':'warn','identity':'warn','absent':'bad','invalid':'bad'} # Status colour.
 ERRORS={'IMU_VERIFICATION_FAILED':'Validation failed. Repeat the calibration on all six faces.', 'POSITION_OR_MOTION':'Wrong position or board moving: capture stopped.', # Errors stay in English.
         'NOISY':'Measurements too noisy: capture stopped.',
         'IMU_CALIBRATION_TIMEOUT':'Timed out. Start the procedure again.',
@@ -19,10 +19,6 @@ ERRORS={'IMU_VERIFICATION_FAILED':'Validation failed. Repeat the calibration on 
 RETRY_ERRORS=('POSITION_OR_MOTION','NOISY') # The firmware stops that capture: a warning, the face is captured again.
 # Firmware verification limit (docs/technical/NAVIGATION.md), used only to scale the residual bars.
 VERIFY_LIMIT=0.35
-
-
-def restyle(widget,name,value):
-    if widget.property(name)!=value: widget.setProperty(name,value); widget.style().unpolish(widget); widget.style().polish(widget)
 
 
 class ImuCalibrationPage(QWidget):

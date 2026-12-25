@@ -2,12 +2,12 @@
 from copy import deepcopy
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QCheckBox,QMessageBox
 from .configuration import condition_text,rule_label
-from .dialogs import ConditionDialog,buttons
+from .dialogs import ConditionList,buttons
 from .widgets import label,row,button,table,fill_table
 from .i18n import t
 
 
-class SurfaceDialog(QDialog):
+class SurfaceDialog(ConditionList,QDialog):
     def __init__(self,parent,plan,*,bistage=False):
         super().__init__(parent); self.setWindowTitle(t('Control surfaces · continuous control')); self.resize(680,590)
         self.rule=deepcopy(plan.surfaces); self.rules=plan.rules; self.bistage=bistage
@@ -30,21 +30,6 @@ class SurfaceDialog(QDialog):
         buttons(self,layout,self.finish); self.render()
 
     def render(self): fill_table(self.conditions,[(condition_text(condition,self.rules),) for condition in self.rule['conditions']])
-
-    def add_condition(self):
-        if len(self.rule['conditions'])>=8: return
-        dialog=ConditionDialog(self,rules=self.rules,bistage=self.bistage)
-        if dialog.exec(): self.rule['conditions'].append(dialog.result_value()); self.render()
-
-    def edit_condition(self):
-        i=self.conditions.currentRow()
-        if i<0: return
-        dialog=ConditionDialog(self,self.rule['conditions'][i],rules=self.rules,bistage=self.bistage)
-        if dialog.exec(): self.rule['conditions'][i]=dialog.result_value(); self.render()
-
-    def remove_condition(self):
-        i=self.conditions.currentRow()
-        if i>=0: del self.rule['conditions'][i]; self.render()
 
     def finish(self):
         mask=sum(1<<i for i,check in enumerate(self.channels) if check.isChecked() and check.isEnabled())

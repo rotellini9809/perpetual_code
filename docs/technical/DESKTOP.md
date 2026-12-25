@@ -90,10 +90,9 @@ Background polling runs only while no job is active, one request at a time:
 | `imu status` | Configuration open or a calibration running | 0.75 s |
 | `sensors` | Live sensor window open | 0.25 s USB, 1 s Bluetooth |
 
-`surface status` is not polled: the control surfaces do not move on the pad, so the Dashboard shows only
-configuration hints, and the recorded flight shows what they did. It is still read after control surface
-setting changes. Every board reply is prepared on the flight loop's core, so polling stays sparse
-while armed (see [Validation](../testing/VALIDATION.md)).
+The app never reads `surface status`: the control surfaces do not move on the pad, so the Dashboard
+shows only configuration hints, and the recorded flight shows what they did. Every board reply is
+prepared on the flight loop's core, so polling is kept sparse.
 
 `preflight` is read again after wake, after a run ends and after a calibration ends, so cached
 readiness never outlives a state change.

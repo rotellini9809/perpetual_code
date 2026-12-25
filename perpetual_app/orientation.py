@@ -72,8 +72,7 @@ class OrientationPanel(QWidget):
                            t('Orientation: — to set before arming.') if state.connected and orientation else t('Connect the board to read the orientation.'))
         if state.connected and selected in AXES and (not ready or selected!=orientation.get('up_axis')):
             self.saved.setText(t('Unsaved preview.')+(t(' On the board: {axis}',axis=orientation['up_axis']) if ready else t(' Save to set the orientation.')))
-        editable=(state.editable and not state.dirty and not state.staged and not state.sim.get('active') and
-                  not state.status.get('sensor_hil_active'))
+        editable=state.settings_editable
         self.axis.setEnabled(editable)
         self.save.setEnabled(editable and self.axis.currentData() in AXES and (not ready or self.axis.currentData()!=orientation.get('up_axis')))
 

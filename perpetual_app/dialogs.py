@@ -2,9 +2,9 @@
 from copy import deepcopy
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QGridLayout,QFormLayout,QDialogButtonBox,QComboBox,QDoubleSpinBox,
-    QSpinBox,QLineEdit,QMessageBox,QTableWidgetItem,QSlider,QWidget)
+    QSpinBox,QLineEdit,QMessageBox,QSlider,QWidget)
 from .configuration import CONDITION_TYPES, condition_text, rule_label
-from .widgets import button,row,table,label,card
+from .widgets import button,row,table,label,card,restyle,fill_table
 from .i18n import t
 
 
@@ -119,10 +119,31 @@ class OutputDialog(QDialog):
     def result_value(self): return dict(kind=self.kind.currentData(),channel=self.channel.value(),delay_ms=self.delay.value())
 
 
-class RuleDialog(QDialog):
+class ConditionList:
+    """Add, edit and remove the conditions of self.rule (at most 8) in the self.conditions table.
+    Needs self.rules, self.bistage and render(); exclude_id keeps a rule from referencing itself."""
+    exclude_id=None
+
+    def add_condition(self):
+        if len(self.rule['conditions'])>=8: return
+        dialog=ConditionDialog(self,rules=self.rules,exclude_id=self.exclude_id,bistage=self.bistage)
+        if dialog.exec(): self.rule['conditions'].append(dialog.result_value()); self.render()
+
+    def edit_condition(self):
+        i=self.conditions.currentRow()
+        if i<0: return
+        dialog=ConditionDialog(self,self.rule['conditions'][i],rules=self.rules,exclude_id=self.exclude_id,bistage=self.bistage)
+        if dialog.exec(): self.rule['conditions'][i]=dialog.result_value(); self.render()
+
+    def remove_condition(self):
+        i=self.conditions.currentRow()
+        if i>=0: del self.rule['conditions'][i]; self.render()
+
+
+class RuleDialog(ConditionList,QDialog):
     def __init__(self,parent,rule,rules,*,bistage=False):
         super().__init__(parent); self.setWindowTitle(t('Deployment rule')); self.resize(690,650)
-        self.rule=deepcopy(rule); self._identity=rule['id']; self._rules=deepcopy(rules); self.bistage=bistage
+        self.rule=deepcopy(rule); self.exclude_id=rule['id']; self.rules=deepcopy(rules); self.bistage=bistage
         layout=QVBoxLayout(self); layout.setSpacing(14)
         form=QFormLayout()
         self.name=QLineEdit(rule['name']); self.name.setMaxLength(47); self.delay=spin(rule['delay_ms'],suffix=' ms')
@@ -139,28 +160,8 @@ class RuleDialog(QDialog):
         buttons(self,layout,self.finish); self.render()
 
     def render(self):
-        self.conditions.setRowCount(len(self.rule['conditions']))
-        for i,condition in enumerate(self.rule['conditions']):
-            self.conditions.setItem(i,0,QTableWidgetItem(f'{i+1:02d} · {condition["type"]}')); self.conditions.setItem(i,1,QTableWidgetItem(condition_text(condition,self._rules)))
-        self.outputs.setRowCount(len(self.rule['outputs']))
-        for i,output in enumerate(self.rule['outputs']):
-            self.outputs.setItem(i,0,QTableWidgetItem(f'{output["kind"].upper()} {output["channel"]}'))
-            self.outputs.setItem(i,1,QTableWidgetItem(f'{output.get("delay_ms",0)} ms'))
-
-    def add_condition(self):
-        if len(self.rule['conditions'])>=8: return
-        dialog=ConditionDialog(self,rules=self._rules,exclude_id=self._identity,bistage=self.bistage)
-        if dialog.exec(): self.rule['conditions'].append(dialog.result_value()); self.render()
-
-    def edit_condition(self):
-        i=self.conditions.currentRow()
-        if i<0: return
-        dialog=ConditionDialog(self,self.rule['conditions'][i],rules=self._rules,exclude_id=self._identity,bistage=self.bistage)
-        if dialog.exec(): self.rule['conditions'][i]=dialog.result_value(); self.render()
-
-    def remove_condition(self):
-        i=self.conditions.currentRow()
-        if i>=0: del self.rule['conditions'][i]; self.render()
+        fill_table(self.conditions,[(f'{i+1:02d} · {c["type"]}',condition_text(c,self.rules)) for i,c in enumerate(self.rule['conditions'])])
+        fill_table(self.outputs,[(f'{o["kind"].upper()} {o["channel"]}',f'{o.get("delay_ms",0)} ms') for o in self.rule['outputs']])
 
     def add_output(self):
         if len(self.rule['outputs'])>=8: return
@@ -180,7 +181,7 @@ class RuleDialog(QDialog):
     def finish(self):
         if not self.name.text().strip() or not self.name.text().isascii():
             QMessageBox.information(self,t('Rule name'),t('Enter a non-empty ASCII name.')); return
-        self.rule.update(id=self._identity,name=self.name.text(),delay_ms=self.delay.value()); self.accept()
+        self.rule.update(id=self.exclude_id,name=self.name.text(),delay_ms=self.delay.value()); self.accept()
 
 
 class ChannelDialog(QDialog):
@@ -264,8 +265,7 @@ class ChannelDialog(QDialog):
 
     def _show_feedback(self, text, *, error=False):
         name='servoError' if error else 'hint' # Errors in red, information in grey.
-        if self.feedback.objectName()!=name:
-            self.feedback.setObjectName(name); self.feedback.style().unpolish(self.feedback); self.feedback.style().polish(self.feedback)
+        restyle(self.feedback,'objectName',name)
         self.feedback.setText(text); self.feedback.show()
 
     def _confirm(self):

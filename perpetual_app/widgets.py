@@ -9,6 +9,14 @@ ASSETS=Path(__file__).with_name('assets')
 QDir.addSearchPath('perpetual',str(ASSETS))
 
 
+def restyle(widget,name,value):
+    """Set a style property (or the objectName) and re-apply the stylesheet when it changes."""
+    if (widget.objectName() if name=='objectName' else widget.property(name))==value: return
+    if name=='objectName': widget.setObjectName(value)
+    else: widget.setProperty(name,value)
+    widget.style().unpolish(widget); widget.style().polish(widget)
+
+
 def fill_table(widget,rows):
     if widget.rowCount()!=len(rows): widget.setRowCount(len(rows))
     for i,values in enumerate(rows):
@@ -66,13 +74,11 @@ def row(*widgets):
 
 
 class Metric(QFrame):
-    def __init__(self,title,detail=''):
+    def __init__(self,title):
         super().__init__(); self.setObjectName('card')
         layout=QVBoxLayout(self); layout.setContentsMargins(20,17,20,17)
         layout.addWidget(label(title.upper(),'eyebrow'))
         self.value=label('—','metric'); layout.addWidget(self.value)
-        self.detail=label(detail,'hint'); self.detail.setWordWrap(True); layout.addWidget(self.detail)
 
-    def set(self,value,detail=None):
+    def set(self,value):
         self.value.setText(str(value))
-        if detail is not None: self.detail.setText(detail)

@@ -13,7 +13,7 @@ from .settings_page import SettingsPage
 from .sensor_details import SensorDetails
 from .recorded_flights_page import RecordedFlightsPage
 from .dashboard_page import DashboardPage
-from .widgets import ASSETS,Metric,label,button,card,row,table,fill_table,create_page
+from .widgets import ASSETS,Metric,label,button,card,row,table,fill_table,create_page,restyle
 from .i18n import t,language,SETTING as LANGUAGE_SETTING
 
 
@@ -100,8 +100,8 @@ class MainWindow(QMainWindow):
     def open_imu_calibration(self):
         self.navigate(CONFIGURATION_PAGE); self.configuration_page.tabs.setCurrentWidget(self.configuration_page.imu_tab)
 
-    def open_servo_editor(self,channel,edit):
-        self.navigate(CONFIGURATION_PAGE); self.configuration_page.show_servo(channel,edit=edit)
+    def open_servo_editor(self,channel):
+        self.navigate(CONFIGURATION_PAGE); self.configuration_page.show_servo(channel)
 
     def show_sensor_details(self):
         if self._sensor_details is None: self._sensor_details=SensorDetails(self.controller,self)
@@ -221,9 +221,7 @@ class MainWindow(QMainWindow):
         arming=state.status.get('arming_state','—')
         arming_display=arming if connected else 'unknown'
         self.arming_state.setText({'disarmed':'DISARMED','armed':'ARMED','arming':'ARMING','preparing':'PREPARING','closing':'CLOSING'}.get(arming_display,'—'))
-        if self.arming_state.property('state')!=arming_display:
-            self.arming_state.setProperty('state',arming_display)
-            self.arming_state.style().unpolish(self.arming_state); self.arming_state.style().polish(self.arming_state)
+        restyle(self.arming_state,'state',arming_display)
         self._render_feedback()
         self.dashboard_page.render(state)
         self.configuration_page.render(state)

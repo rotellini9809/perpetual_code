@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 from PySide6.QtWidgets import QLabel,QProgressBar
 from perpetual_app.surface_dialog import SurfaceDialog
-from perpetual_app.surfaces import control_description
 from perpetual_app.flight_data import load_flight
 from perpetual_app.controller import Controller
 from perpetual_app.dialogs import ChannelDialog
@@ -63,11 +62,10 @@ def check_surfaces(app,wait,native):
         assert window.dashboard_page.servo_selection[0].isVisible() and 'Superfici di controllo' in window.dashboard_page.servo_selection[0].text()
         assert window.dashboard_page.surface_summary.isHidden() and not window.dashboard_page.surface_summary.text()
         # No live control state on the Dashboard, even during an armed run.
-        s.surface_status=dict(active=True,channel_mask=1,flags=3,failed_conditions=0,opening_pct=[37.5,None,None,None])
         s.status['arming_state']='armed'; window.render()
         assert window.dashboard_page.surface_summary.isHidden() and not window.dashboard_page.surface_summary.text()
         assert not window.dashboard_page.prepare_servos_button.parentWidget().findChildren(QProgressBar)
-        s.status['arming_state']='disarmed'; s.surface_status['active']=False; window.render()
+        s.status['arming_state']='disarmed'; window.render()
         controller.save_surfaces(False); wait(lambda:not s.foreground)
         assert not s.error and not s.surfaces['enabled'] and s.base.surfaces['channel_mask']==1
         assert config.surface_button.isHidden()
@@ -89,9 +87,6 @@ def check_surfaces(app,wait,native):
             assert flights.flight_surfaces.fixed_range==(0,100) and len(flights.flight_surfaces.curves)==1
             assert flights.flight_surfaces.rows[4][1]==70
             assert flights.surface_conditions.columnCount()==1 and flights.surface_conditions.item(0,0).text()=='Fase: COAST 2'
-            assert len(s.flight['surfaces']['transitions'])==6 # Raw history still drives the plot's control intervals.
-            assert control_description(9)[0]=='Chiusura di sicurezza' and 'Kalman' in control_description(9)[1]
-            assert control_description(257)[0]=='Inibito' # Unknown context must not be described as the bistage velocity check.
             recorded=s.flight
             disabled=deepcopy(recorded); disabled['metadata']['calibration']['surfaces_enabled']=False
             controller._complete(controller._epoch,0,'Apertura volo locale',dict(flight=disabled),None)

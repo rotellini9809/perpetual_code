@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt,QEvent,QTimer,QElapsedTimer,QVariantAnimation,QEas
 from PySide6.QtGui import QColor,QFont,QLinearGradient,QPainter,QPainterPath,QPen
 from PySide6.QtWidgets import QPushButton,QStyle,QStyleOptionButton,QStylePainter,QDialog,QVBoxLayout
 from .i18n import t
+from .widgets import restyle
 
 
 class ArmButton(QPushButton):
@@ -29,7 +30,7 @@ class ArmButton(QPushButton):
     def set_disarming(self,value):
         if self._disarming==value: return
         self.cancel_hold(immediate=True); self._disarming=value
-        self.setProperty('disarming',value); self.style().unpolish(self); self.style().polish(self)
+        restyle(self,'disarming',value)
         self.setText('DISARM' if value else 'ARM'); self.setAccessibleName(self.text()); self.update()
 
     def _set_progress(self,value):
@@ -63,7 +64,7 @@ class ArmButton(QPushButton):
         if elapsed>=self._hold_ms:
             self._timer.stop(); self._holding=False; self._submitted=True; self.setDown(False)
             self._completion.stop(); self._set_completion_flash(1); self._completion.start()
-            if self._preview:
+            if self._preview: # previewed lets the tests count completed holds.
                 self.set_disarming(not self._disarming); self.previewed.emit()
             else: self.confirmed.emit()
 

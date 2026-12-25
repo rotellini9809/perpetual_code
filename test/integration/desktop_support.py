@@ -12,7 +12,8 @@ import time
 
 os.environ['QT_QPA_PLATFORM']='offscreen'
 ROOT=Path(__file__).resolve().parents[2]
-sys.path[:0]=[str(ROOT),str(ROOT/'tools'),str(ROOT/'tools/replay')]
+sys.path[:0]=[str(ROOT),str(ROOT/'tools'),str(ROOT/'tools/replay'),str(ROOT/'test/fixtures')]
+from client_fixture import raises # noqa: F401 (re-exported to the desktop tests)
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QFontDatabase
 from device_client import Client,CommandError,ConnectionLost
@@ -123,10 +124,6 @@ def make_wait(app):
     return wait
 
 
-def raises(kind,operation):
-    try: operation()
-    except kind as error: return error
-    raise AssertionError(f'Expected {kind.__name__}')
 
 
 @contextmanager

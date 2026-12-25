@@ -5,22 +5,19 @@ from PySide6.QtWidgets import QWidget,QFrame,QVBoxLayout,QHBoxLayout,QCheckBox,Q
 from .controller import REASONS
 from .arm_button import ArmButton
 from .imu_calibration_page import CAUSES as IMU_CAUSES
-from .widgets import label,button,card,row,table,fill_table,create_page
+from .widgets import label,button,card,row,table,fill_table,create_page,restyle
 from .i18n import t
 
 CONFIG_ERRORS={'Missing':'No configuration saved on the board','Io':'Configuration memory access error', # Shown with t().
                'Corrupt':'Configuration data corrupted','UnsupportedVersion':'Incompatible configuration format',
                'InvalidConfiguration':'The saved rules fail verification'}
-
-
-
 IMU_REASONS=('IMU_CALIBRATION_MISSING','IMU_VERIFICATION_REQUIRED') # Preflight rows that open the calibration tab.
 
 class DashboardPage(QWidget):
     """Sends board commands itself; navigation to other pages is requested from the window through signals."""
     configuration_issue_requested=Signal()
     imu_calibration_requested=Signal()
-    servo_editor_requested=Signal(int,bool) # Channel and whether to open its editor (the Dashboard never does).
+    servo_editor_requested=Signal(int) # Opens Configuration → Channels with that servo selected.
     sensor_details_requested=Signal()
 
     def __init__(self,controller):
@@ -109,7 +106,7 @@ class DashboardPage(QWidget):
         missing=[] if selected else self._unconfigured(state.base)
         if not selected and not missing: return
         if missing:
-            self.servo_editor_requested.emit(missing[0],False) # Only the Channels tab, with that servo selected.
+            self.servo_editor_requested.emit(missing[0])
         else:
             prepared=state.preflight.get('prepared_servo_mask',0)
             pending=[channel for channel in selected if not prepared & (1<<(channel-1))]
@@ -128,8 +125,7 @@ class DashboardPage(QWidget):
             known=connected and saved.get(ready,False)
             active=bool(known and saved.get(key))
             badge.setVisible(active)
-            if badge.property('active')!=active:
-                badge.setProperty('active',active); badge.style().unpolish(badge); badge.style().polish(badge)
+            restyle(badge,'active',active)
             description=t('Enabled on the board') if active else t('Disabled on the board') if known else t('Setting not read from the board')
             badge.setToolTip(description); badge.setAccessibleDescription(description)
         reasons=state.preflight.get('reasons',[]) if connected else []
@@ -162,9 +158,7 @@ class DashboardPage(QWidget):
             if reason in IMU_REASONS: item.setToolTip(t('Open Configuration → IMU calibration'))
         self.preflight_button.setEnabled(usable)
         blocked=connected and bool(reasons)
-        if self.arm_button.property('blocked')!=blocked:
-            self.arm_button.setProperty('blocked',blocked)
-            self.arm_button.style().unpolish(self.arm_button); self.arm_button.style().polish(self.arm_button)
+        restyle(self.arm_button,'blocked',blocked)
         disarming=arming in ('armed','arming','preparing','closing')
         self.arm_button.set_disarming(disarming)
         self.arm_button.set_request_pending(bool(state.foreground))
@@ -198,9 +192,7 @@ class DashboardPage(QWidget):
             status_label=self.servo_states[i]; status_label.setVisible(assigned)
             preparation='disabled' if air_channel and not enabled else 'unconfigured' if not configured else 'prepared' if is_prepared else 'unprepared'
             status_label.setText(t('disabled') if preparation=='disabled' else t('not configured') if preparation=='unconfigured' else t('prepared') if is_prepared else t('not prepared'))
-            if status_label.property('preparation')!=preparation:
-                status_label.setProperty('preparation',preparation)
-                status_label.style().unpolish(status_label); status_label.style().polish(status_label)
+            restyle(status_label,'preparation',preparation)
         self.servo_empty.setVisible(not assigned_servos)
         self.servo_empty.setText(t('No servo assigned to the rules.') if plan else t('Configuration not loaded: press Reload from board in Configuration.') if connected else t('Connect the board and read the configuration.'))
         selected=[i+1 for i,check in enumerate(self.servo_selection) if check.isChecked() and check.isEnabled() and not check.isHidden()]
@@ -208,9 +200,7 @@ class DashboardPage(QWidget):
         missing=[] if selected or not plan else self._unconfigured(plan)
         self.prepare_servos_button.setText(t('Go to configuration') if missing else t('Prepare selected'))
         name='configureServo' if missing else 'primary'
-        if self.prepare_servos_button.objectName()!=name:
-            self.prepare_servos_button.setObjectName(name)
-            self.prepare_servos_button.style().unpolish(self.prepare_servos_button); self.prepare_servos_button.style().polish(self.prepare_servos_button)
+        restyle(self.prepare_servos_button,'objectName',name)
         pending=any(not prepared & (1<<(channel-1)) for channel in selected)
         self.prepare_servos_button.setEnabled(usable and state.editable if missing else can_prepare and pending)
         pyros=sorted({output['channel'] for rule in plan.rules for output in rule['outputs'] if output['kind']=='pyro'}) if plan else []
@@ -228,9 +218,7 @@ class DashboardPage(QWidget):
             present=armed or (checked and not (failed & (1<<i)))
             status_label.setText(t('verified by the board at arming') if armed else (t('continuity present') if present else t('continuity missing')) if checked else t('continuity to check'))
             preparation='prepared' if present else 'unprepared'
-            if status_label.property('preparation')!=preparation:
-                status_label.setProperty('preparation',preparation)
-                status_label.style().unpolish(status_label); status_label.style().polish(status_label)
+            restyle(status_label,'preparation',preparation)
         sensors=state.sensors if connected else {}
         available={key:status.get(key,sensors.get(key)) for key in ('imu_ready','baro_ready')} if connected else {}
         if sleeping: available=state.sensor_availability
@@ -239,7 +227,5 @@ class DashboardPage(QWidget):
         for widget,key in ((self.imu_label,'imu'),(self.baro_label,'baro')):
             widget.setText(t('Available') if available.get(key+'_ready') else t('Not available') if observed else '—')
             availability='available' if available.get(key+'_ready') else 'unavailable' if observed else 'unknown'
-            if widget.property('state')!=availability:
-                widget.setProperty('state',availability)
-                widget.style().unpolish(widget); widget.style().polish(widget)
+            restyle(widget,'state',availability)
             widget.setToolTip(t('ID: {id} · error: {error}',id=sensors.get(key+'_id','—'),error=sensors.get(key+'_error','—')))

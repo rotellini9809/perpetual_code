@@ -4,7 +4,6 @@ from copy import deepcopy
 import threading
 import time
 from unittest.mock import patch
-from device_client import CommandError
 from perpetual_app.controller import POLL
 from PySide6.QtTest import QTest
 

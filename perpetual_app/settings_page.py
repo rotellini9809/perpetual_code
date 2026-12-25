@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt,Signal,QRegularExpression
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import QWidget,QFrame,QVBoxLayout,QCheckBox,QComboBox,QDoubleSpinBox,QMessageBox,QLineEdit
 from .orientation import OrientationPanel
-from .widgets import create_page,card,label,row,button
+from .widgets import create_page,card,label,row,button,restyle
 from .i18n import t,language,LANGUAGES
 
 
@@ -107,7 +107,7 @@ class SettingsPage(QWidget):
         self._render_machine(state)
         self._render_surfaces(state)
         self._render_bluetooth(state)
-        maintenance=state.editable and not state.sim.get('active') and not state.status.get('sensor_hil_active')
+        maintenance=state.board_idle
         self.factory_reset_button.setEnabled(maintenance)
         self.format_memory_button.setEnabled(maintenance and not state.dirty and not state.staged)
 
@@ -127,8 +127,7 @@ class SettingsPage(QWidget):
         elif name: text=t('Current name: {name} · BLE: {name}_BLE',name=name)
         else: text=t('Bluetooth module not ready.')
         self.bluetooth_current.setText(text)
-        editable=(state.editable and bool(info.get('ready')) and not state.bluetooth_restart and
-                  not state.sim.get('active') and not state.status.get('sensor_hil_active'))
+        editable=state.board_idle and bool(info.get('ready')) and not state.bluetooth_restart
         self.bluetooth_suffix.setEnabled(editable)
         suffix=self.bluetooth_suffix.text()
         self.bluetooth_save.setEnabled(editable and self.bluetooth_suffix.hasAcceptableInput() and 'Perpetual-'+suffix!=name)
@@ -144,7 +143,7 @@ class SettingsPage(QWidget):
         if observed!=self._rendered_surfaces:
             self._rendered_surfaces=observed
             self.surfaces_enabled.blockSignals(True); self.surfaces_enabled.setChecked(local); self.surfaces_enabled.blockSignals(False)
-        editable=state.editable and not state.dirty and not state.staged and not state.sim.get('active') and not state.status.get('sensor_hil_active') and bool(saved)
+        editable=state.settings_editable and bool(saved)
         self.surfaces_enabled.setEnabled(editable)
         changed=not saved.get('ready',True) or state.setting_changed('surfaces')
         self.surfaces_save.setEnabled(editable and changed)
@@ -165,14 +164,12 @@ class SettingsPage(QWidget):
             self.bistage_enabled.setChecked(local[0]); self.bistage_min_speed.setValue(local[1])
             self.bistage_enabled.blockSignals(False); self.bistage_min_speed.blockSignals(False)
             self._update_machine_sequence(local[0])
-        editable=state.editable and not state.dirty and not state.staged and not state.sim.get('active') and not state.status.get('sensor_hil_active') and bool(machine)
+        editable=state.settings_editable and bool(machine)
         self.bistage_parameters.setEnabled(editable)
         self.bistage_enabled.setEnabled(editable)
         self.bistage_fields.setEnabled(editable and self.bistage_enabled.isChecked())
         active=self.bistage_enabled.isChecked()
-        if self.bistage_parameters.property('active')!=active:
-            self.bistage_parameters.setProperty('active',active)
-            self.bistage_parameters.style().unpolish(self.bistage_parameters); self.bistage_parameters.style().polish(self.bistage_parameters)
+        restyle(self.bistage_parameters,'active',active)
         changed=not machine.get('machine_ready',True) or state.setting_changed('machine')
         self.machine_save.setEnabled(editable and changed)
         self.machine_save.setText(t('Saved') if state.connected and machine and not changed else t('Save'))

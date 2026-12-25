@@ -29,7 +29,7 @@ def phase_name(value,bistage=False): return (PHASES[value]+' 1' if bistage and v
 def load_flight(path):
     from .orientation import euler_x_up
     path = Path(path)
-    rows = []; phases=[]; air_rows=[]; air_transitions=[]; air_mask=0; previous_air=None; total=0; first=None; last=None
+    rows = []; phases=[]; air_rows=[]; air_phases=[]; air_mask=0; total=0; first=None; last=None
     fields=('z_est','vz_est','az_est','roll','pitch','yaw','gyroX','gyroY','gyroZ','battery_v')
     def number(row,key):
         try:
@@ -62,9 +62,8 @@ def load_flight(path):
                 if not 0<=flags<=511 or not 0<=failed<=255 or not 0<=mask<=15 or any(opening is not None and not 0<=opening<=100 for opening in openings):
                     raise ValueError('Invalid control surface data in the CSV')
                 air_mask|=mask; air_rows.append((stamp/1e6,*openings))
-                observed=(flags,failed,mask)
-                if observed!=previous_air:
-                    air_transitions.append(dict(time=stamp/1e6,phase=phase,flags=flags,failed=failed,channel_mask=mask)); previous_air=observed
+                control='Control enabled' if flags&2 else 'ABORT' if flags&16 else 'Control not active' # Translated when drawn.
+                if not air_phases or air_phases[-1][1]!=control: air_phases.append((stamp/1e6,control))
             name=PHASES[phase] if phase is not None else None
             if not phases or phases[-1][1]!=name: phases.append((stamp/1e6,name))
     valid=[r for r in rows if r[1] is not None and r[2] is not None]
@@ -85,17 +84,13 @@ def load_flight(path):
     air_step=max(1,math.ceil(len(air_rows)/1200))
     air_plot=air_rows[::air_step]
     if air_rows and (len(air_rows)-1)%air_step: air_plot.append(air_rows[-1])
-    air_phases=[]
-    for event in air_transitions:
-        name='Control enabled' if event['flags']&2 else 'ABORT' if event['flags']&16 else 'Control not active' # Translated when drawn.
-        if not air_phases or air_phases[-1][1]!=name: air_phases.append((event['time'],name))
-    surfaces=dict(rows=air_plot,transitions=air_transitions,phases=air_phases,channel_mask=air_mask)
+    surfaces=dict(rows=air_plot,phases=air_phases,channel_mask=air_mask)
     simulated_battery = metadata.get('sensor_mode') == 1
     if simulated_battery:
         # Illustrative 2S trace, separate from CSV battery_v and never exported as a measurement.
         duration=max(.001,(last-first)/1e6)
         plot=[(*r,round(8.4-.2*(r[0]-first/1e6)/duration,3)) for r in plot]
-    return dict(path=str(path),rows=plot,phases=phases,surfaces=surfaces,samples=total,valid_samples=len(valid),duration=(last-first)/1e6,
+    return dict(path=str(path),rows=plot,phases=phases,surfaces=surfaces,samples=total,duration=(last-first)/1e6,
                 max_altitude=max(r[1] for r in valid),max_speed=max(abs(r[2]) for r in valid),metadata=metadata,simulated_battery=simulated_battery)
 
 

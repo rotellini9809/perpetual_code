@@ -1,7 +1,6 @@
 """Recording regression scenarios; run through tools/run_tests.py."""
 import contextlib
 import base64
-import zlib
 import csv
 import io
 import json

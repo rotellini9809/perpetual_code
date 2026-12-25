@@ -22,7 +22,7 @@ OPERATION, POLL, PREVIEW, DOWNLOAD, SIMULATION_START = 'operation', 'poll', 'ser
 READS = dict(status='status',preflight='preflight',sensors='sensors',sim='sim status',events='sim events',
              control='control status',capabilities='capabilities',bluetooth='bluetooth status',
              orientation='config orientation',imu_calibration='imu status',machine='config machine',
-             surfaces='config surfaces',surface_status='surface status')
+             surfaces='config surfaces')
 # A manual pyro continuity check is shown for this long; disarming clears it at once.
 PYRO_CHECK_VALID_S = 600
 # Page indices in the window's sidebar order; Controller.page holds the visible one.
@@ -112,12 +112,10 @@ class AppState:
     pyro_continuity: dict = field(default_factory=dict)
     orientation: dict = field(default_factory=dict)
     surfaces: dict = field(default_factory=dict)
-    surface_status: dict = field(default_factory=dict)
     machine: dict = field(default_factory=dict)
     setting_drafts: dict = field(default_factory=dict) # Local form values; operational state above is acknowledged by the board.
     capabilities: dict = field(default_factory=dict)
     control: dict = field(default_factory=dict)
-    config_meta: dict = field(default_factory=dict)
     base: object = None
     local: object = None
     config_view: str = 'applied'
@@ -161,6 +159,16 @@ class AppState:
     @property
     def editable(self):
         return self.connected and self.owns_control and not self.foreground and not self.imu_calibration.get('active') and self.config_view=='applied' and self.status.get('arming_state')=='disarmed' and not self.status.get('estimate_replay_active')
+
+    @property
+    def board_idle(self):
+        """Editable and no simulation or sensor HIL running: settings and maintenance are allowed."""
+        return self.editable and not self.sim.get('active') and not self.status.get('sensor_hil_active')
+
+    @property
+    def settings_editable(self):
+        """A board setting can be saved: idle, with no unsaved or staged configuration."""
+        return self.board_idle and not self.dirty and not self.staged
 
     @property
     def owns_control(self): return self.control.get('owner','none') in ('none',self.connection.get('transport'))
@@ -266,7 +274,7 @@ class Controller(QObject):
         if self._download_cancel: self._download_cancel.set(); self._download_cancel=None
         if self.state.download.get('state') in ('downloading','cancelling'): self.state.download['state']='interrupted'
         if starting:
-            for key in ('status','preflight','pyro_continuity','sim','events','sensors','sensor_availability','orientation','machine','surfaces','surface_status','imu_calibration','bluetooth'): setattr(self.state,key,{})
+            for key in ('status','preflight','pyro_continuity','sim','events','sensors','sensor_availability','orientation','machine','surfaces','imu_calibration','bluetooth'): setattr(self.state,key,{})
 
     def _connection_update(self, snapshot, message, error):
         if self._bluetooth_restart and snapshot.get('state') in ('error','unresponsive','disconnected','disconnecting'):
@@ -286,25 +294,24 @@ class Controller(QObject):
         return {name:self.request(client,READS[name]) if name in READS else getattr(self,'_read_'+name)(client) for name in names}
 
     def _read_configuration(self, client):
-        plan,meta,view=read_plan(client)
-        return dict(plan=plan,meta=meta,view=view)
+        plan,_,view=read_plan(client)
+        return dict(plan=plan,view=view)
 
     def save_surfaces(self,enabled):
         state=self.state
-        if not state.editable or state.dirty or state.staged or state.sim.get('active') or state.status.get('sensor_hil_active') or not state.surfaces: return
+        if not state.settings_editable or not state.surfaces: return
         client=self.connection
         def save():
             reply=self.request(client,'config surfaces '+('on' if enabled else 'off'),60)
             if not all(reply.get(k) is True for k in ('persisted','verified')): raise RuntimeError('Control surface save not confirmed')
             setting=self.request(client,READS['surfaces'])
             if setting.get('enabled')!=enabled or not setting.get('ready'): raise RuntimeError('Control surface setting verification failed')
-            return dict(saved_setting='surfaces',surfaces=setting,**self._read(client,'surface_status','status','preflight'))
+            return dict(saved_setting='surfaces',surfaces=setting,**self._read(client,'status','preflight'))
         self._job(t('Saving control surfaces'),save)
 
     def save_machine(self,bistage,minimum):
         state=self.state
-        if not state.editable or state.dirty or state.staged: return
-        if state.sim.get('active') or state.status.get('sensor_hil_active'): return
+        if not state.settings_editable: return
         if type(bistage) is not bool or not math.isfinite(minimum) or not 0<=minimum<=100000: return
         client=self.connection
         def save():
@@ -322,7 +329,7 @@ class Controller(QObject):
         client=self.connection
         def read():
             return self._read(client,'status','capabilities','imu_calibration','control','preflight','sensors',
-                              'configuration','sim','orientation','machine','surfaces','surface_status','bluetooth')
+                              'configuration','sim','orientation','machine','surfaces','bluetooth')
         self._job(t('Synchronizing board'),read)
 
     def reload_config(self):
@@ -337,13 +344,14 @@ class Controller(QObject):
         """Validate the local draft on the board and save it, in one step; a validation error saves nothing."""
         if not self.state.editable or not self.state.dirty: return
         client,base,local=self.connection,self.state.base,self.state.local.clone()
-        def write():
-            stage_plan(client,base,local) # Ends with `config validate`; `config apply` checks again before saving.
-            saved=self.request(client,'config apply',60)
-            if not all(saved.get(k) is True for k in ('applied','persisted','verified')):
-                raise RuntimeError('The board did not fully confirm the save')
-            return dict(applied=True,**self._read(client,'configuration','status','preflight'))
-        self._job(t('Validating and saving configuration'),write)
+        self._job(t('Validating and saving configuration'),lambda:self._stage_and_apply(client,base,local))
+
+    def _stage_and_apply(self, client, base, target, **result):
+        stage_plan(client,base,target) # Ends with `config validate`; `config apply` checks again before saving.
+        saved=self.request(client,'config apply',60)
+        if not all(saved.get(k) is True for k in ('applied','persisted','verified')):
+            raise RuntimeError('The board did not fully confirm the save')
+        return dict(applied=True,**result,**self._read(client,'configuration','status','preflight'))
 
     def save_servo(self, channel, value):
         """Save one servo's settings straight to the board: the applied plan with only this servo changed.
@@ -356,13 +364,7 @@ class Controller(QObject):
             self.edit_plan(draft); state.error='Apply or discard the configuration draft open on the board before saving the servo'; self.changed.emit(); return False
         client,base=self.connection,state.base.clone()
         target=base.clone(); target.servos[channel-1]=dict(value)
-        def write():
-            stage_plan(client,base,target)
-            saved=self.request(client,'config apply',60)
-            if not all(saved.get(k) is True for k in ('applied','persisted','verified')):
-                raise RuntimeError('The board did not fully confirm the save')
-            return dict(applied=True,servo_draft=draft,**self._read(client,'configuration','status','preflight'))
-        self._job(t('Saving servo {channel}',channel=channel),write)
+        self._job(t('Saving servo {channel}',channel=channel),lambda:self._stage_and_apply(client,base,target,servo_draft=draft))
         return True
 
     def discard(self):
@@ -383,10 +385,9 @@ class Controller(QObject):
         if command=='status': return dict(status=response),()
         if command.startswith('preflight'): return (dict(preflight=response) if response.get('requested_mode')!='simulation' else {}),()
         if command=='sensors': return dict(sensors=response),()
-        if command=='surface status': return dict(surface_status=response),()
         if command=='pyro continuity': return dict(pyro_continuity=dict(response,expires_at=time.monotonic()+PYRO_CHECK_VALID_S)),()
         if command.startswith('imu '): return dict(imu_calibration=response),('preflight','status')
-        if command.startswith('config surfaces'): return {},('surfaces','surface_status')
+        if command.startswith('config surfaces'): return {},('surfaces',)
         if command.startswith('sim '): return {},('sim','status')
         if command in ('arm','disarm','ds','sleep','wake') or command.startswith('servo arm') or command=='servo release':
             return {},('status',)+(() if command=='sleep' else ('preflight',))+(('sensors',) if command=='wake' else ())+(('sim',) if command in ('disarm','ds') else ())
@@ -409,7 +410,7 @@ class Controller(QObject):
     def save_orientation(self,axis):
         state=self.state
         if axis not in ('+X','-X','+Y','-Y','+Z','-Z'): return
-        if not state.editable or state.dirty or state.staged or state.sim.get('active') or state.status.get('sensor_hil_active'): return
+        if not state.settings_editable: return
         client=self.connection
         def save():
             response=self.request(client,'config orientation '+axis,60)
@@ -422,7 +423,7 @@ class Controller(QObject):
 
     def maintenance(self,format_memory=False):
         state=self.state
-        if not state.editable or state.sim.get('active') or state.status.get('sensor_hil_active'): return
+        if not state.board_idle: return
         if format_memory and (state.dirty or state.staged): return
         client=self.connection
         def perform():
@@ -432,14 +433,14 @@ class Controller(QObject):
             result=self._read(client,'status','preflight')
             if format_memory: result.update(flights=[],flight={})
             else: result.update(reset_settings=True,applied=True,**self._read(client,'configuration','control'),
-                               orientation=self.request(client,'config orientation'),**self._read(client,'machine','surfaces','surface_status'))
+                               orientation=self.request(client,'config orientation'),**self._read(client,'machine','surfaces'))
             return result
         self._job(t('Formatting memory') if format_memory else t('Restoring factory settings'),perform)
 
     def rename_bluetooth(self, suffix):
         """Rename the radio ('default' restores "Perpetual"). The module restarts to apply it."""
         state=self.state
-        if not state.editable or state.sim.get('active') or state.status.get('sensor_hil_active') or 'name' not in state.bluetooth: return
+        if not state.board_idle or 'name' not in state.bluetooth: return
         client,connection=self.connection,dict(state.connection)
         def rename():
             reply=self.request(client,'bluetooth name '+suffix)
@@ -606,7 +607,7 @@ class Controller(QObject):
             if (refusal.command=='arm' or refusal.command.startswith('servo arm')) and refusal.response.get('reasons'): state.preflight=refusal.response
             if refusal.command.startswith('sim begin physical') and refusal.response.get('reasons'): state.sim_preflight=refusal.response
             if refusal.code=='CONFIG_INVALID' and refusal.command in ('config validate','config apply'): state.staged=True
-            if refusal.response.get('store_error'): state.status['config_valid']=False; state.config_meta['available']=False
+            if refusal.response.get('store_error'): state.status['config_valid']=False
         self.logged.emit('error',raw if isinstance(error,ReplyTimeout) else state.error)
 
     def _apply_result(self, result, kind):
@@ -650,7 +651,7 @@ class Controller(QObject):
         state=self.state
         if 'configuration' in result:
             state.pyro_continuity={}
-            config=result['configuration']; state.config_meta=config['meta']
+            config=result['configuration']
             if not (state.dirty and not result.get('applied')): # Keep the user's unsaved local edits.
                 state.config_view=config['view']
                 state.base=config['plan'] if config['view']=='applied' else None
@@ -663,8 +664,7 @@ class Controller(QObject):
 
     def _apply_settings(self, result):
         state=self.state
-        for key in ('surfaces','surface_status'):
-            if key in result: setattr(state,key,result[key])
+        if 'surfaces' in result: state.surfaces=result['surfaces']
         if result.get('reset_settings'): state.setting_drafts.clear()
         elif result.get('saved_setting'): state.setting_drafts.pop(result['saved_setting'],None)
 
@@ -706,6 +706,7 @@ class Controller(QObject):
                 sim=client.request('sim status'); result=dict(sim=sim)
                 if was_running and not sim['active']:
                     result['status']=client.request('status'); result['events']=client.request('sim events')
+                    result['preflight']=client.request('preflight') # Servo preparation may have changed.
                 return result
             self._last_sim=now; self._poll(poll_sim)
         elif now-self._last_status>=4:

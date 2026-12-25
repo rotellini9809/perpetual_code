@@ -167,11 +167,10 @@ class ConfigurationPage(QWidget):
         if dialog.exec():
             plan=state.local.clone(); plan.surfaces=dialog.rule; self.controller.edit_plan(plan)
 
-    def show_servo(self,channel,edit=False):
+    def show_servo(self,channel):
         self.tabs.setCurrentIndex(1) # Channels tab.
         self.channels_table.selectRow(SERVO_ROW+channel-1)
         self.channels_table.scrollToItem(self.channels_table.item(SERVO_ROW+channel-1,0))
-        if edit: self.edit_channel(channel)
 
     def edit_channel(self,channel=None):
         state=self.controller.state; i=SERVO_ROW+channel-1 if channel is not None else self.channels_table.currentRow()

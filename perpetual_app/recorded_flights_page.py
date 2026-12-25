@@ -8,7 +8,7 @@ from .configuration import rule_label,decode_condition,condition_text
 from .surfaces import COLORS,channels,recorded_conditions
 from .flight_data import PHASES,phase_name
 from .flight_plot import FlightPlot
-from .widgets import create_page,button,label,row,table,card,Metric,fill_table
+from .widgets import create_page,button,label,row,table,card,Metric,fill_table,restyle
 from .i18n import t
 
 
@@ -82,8 +82,7 @@ class RecordedFlightsPage(QWidget):
         download_state=state.download.get('state'); downloading=download_state in ('downloading','cancelling')
         self.download_button.setText(t('Cancelling…') if download_state=='cancelling' else t('Cancel') if downloading else t('Download selected'))
         name='downloadCancel' if downloading else ''
-        if self.download_button.objectName()!=name:
-            self.download_button.setObjectName(name); self.download_button.style().unpolish(self.download_button); self.download_button.style().polish(self.download_button)
+        restyle(self.download_button,'objectName',name)
         self.download_button.setEnabled((connected and download_state=='downloading') if downloading else usable and bool(state.flights) and arming=='disarmed')
         self.open_flight_button.setEnabled(not state.foreground)
         download=state.download
