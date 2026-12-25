@@ -235,7 +235,7 @@ ITALIAN = {
     '{servos}: set the positions in Channels before arming.': '{servos}: configura le posizioni in Canali prima di armare.',
     'Fixed pulse {pulse} ms · firmware': 'Impulso fisso {pulse} ms · firmware',
     'Initial and final positions to define': 'Posizioni iniziale e finale da definire',
-    'Closed 0%: {initial} / Open 100%: {final}': 'Chiuso 0%: {initial} / Aperto 100%: {final}',
+    'Rest 0%: {initial} / Full travel 100%: {final}': 'Riposo 0%: {initial} / Escursione massima 100%: {final}',
     'To configure': 'Da configurare',
     'Assigned': 'Assegnato',
     'Free': 'Libero',

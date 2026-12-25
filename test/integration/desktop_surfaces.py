@@ -39,7 +39,7 @@ def check_surfaces(app,wait,native):
         controller.edit_plan(plan)
         assert not page.surfaces_enabled.isEnabled() # Device settings wait for the plan transaction.
         assert config.channels_table.item(4,2).text()=='Superfici di controllo'
-        assert 'Chiuso 0%' in config.channels_table.item(4,1).text()
+        assert 'Riposo 0%' in config.channels_table.item(4,1).text()
         item=config.rules_tree.topLevelItem(0); assert item.text(0)=='Superfici di controllo' and 'continuo' in item.text(1)
         editor=SurfaceDialog(window,plan)
         assert editor.channels[0].isChecked() and editor.channels[0].isEnabled() and not hasattr(editor,'delay')

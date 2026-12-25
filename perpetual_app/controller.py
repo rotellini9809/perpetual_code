@@ -27,7 +27,7 @@ READS = dict(status='status',preflight='preflight',sensors='sensors',sim='sim st
 PYRO_CHECK_VALID_S = 600
 # Page indices in the window's sidebar order; Controller.page holds the visible one.
 DASHBOARD_PAGE, CONFIGURATION_PAGE, SIMULATION_PAGE, FLIGHTS_PAGE, SETTINGS_PAGE, CONSOLE_PAGE = range(6)
-MAX_FLIGHTS = 48 # Flight directory slots on the board; `flights list` stops at the first empty one.
+MAX_FLIGHTS = 32 # Flight directory slots on the board (FlightDirectory::MaxEntries); `flights list` stops at the first empty one.
 
 REASONS = { # English; error messages use them as they are, the Dashboard checklist translates them with t().
     'IMU_CALIBRATION_MISSING':'IMU calibration missing',

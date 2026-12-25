@@ -127,7 +127,7 @@ class ConfigurationPage(QWidget):
                 elif value['calibrated']: text=f'{value["initial_us"]} → {value["final_us"]} PWM'
                 else: text=t('Initial and final positions to define')
                 air=kind=='servo' and plan.surface_channel(i+1)
-                if air and value['calibrated']: text=t('Closed 0%: {initial} / Open 100%: {final}',initial=value['initial_us'],final=value['final_us'])
+                if air and value['calibrated']: text=t('Rest 0%: {initial} / Full travel 100%: {final}',initial=value['initial_us'],final=value['final_us'])
                 channel_status=t('To configure') if kind=='servo' and (rule or air) and not value['calibrated'] else t('Assigned') if rule or air else t('Free')
                 rows.append((f'{kind.upper()} {i+1}',text,t('Control surfaces') if air else rule_label(plan.rules,rule['id']) if rule else '—',channel_status))
         fill_table(self.channels_table,rows)
