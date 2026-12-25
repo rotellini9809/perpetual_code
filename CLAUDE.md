@@ -3,6 +3,13 @@
 Rules for the desktop app are in [perpetual_app/AGENTS.md](perpetual_app/AGENTS.md); tests and
 diagnostics in [docs/testing/README.md](docs/testing/README.md).
 
+## Agents
+
+The project agents are in `.claude/agents/`: `docs-auditor` (docs against the code) and `pruner`
+(dead, duplicated or needlessly complex code). Both only read and report. Title every launch
+`<Agent>: <area>`, always the same way, because the agent map shows these titles:
+`Docs audit: app docs`, `Docs audit: since vX.Y.Z` (in a delivery), `Pruner: firmware`.
+
 ## Commit, push and delivery
 
 - **By default:** commit finished work locally only. Do not push, tag, release or bump the
