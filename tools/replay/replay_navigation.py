@@ -70,13 +70,13 @@ def replay(input_path, output_path, pressure_unit='hpa', compiler=None):
     computed = list(csv.DictReader(io.StringIO(result.stdout)))
     if len(computed) != len(rows):
         raise RuntimeError('Navigation row count mismatch')
-    fields = list(computed[0]) + ['source_t_us', 'recorded_z_est', 'recorded_vz_est', 'recorded_legacy_state']
+    fields = list(computed[0]) + ['source_t_us', 'recorded_z_est', 'recorded_vz_est', 'recorded_phase']
     with output_path.open('x', newline='', encoding='utf-8') as destination:
         writer = csv.DictWriter(destination, fieldnames=fields)
         writer.writeheader()
         for new, old in zip(computed, rows):
             new.update(source_t_us=old['t_us'], recorded_z_est=old.get('z_est', ''),
-                       recorded_vz_est=old.get('vz_est', ''), recorded_legacy_state=old.get('state', ''))
+                       recorded_vz_est=old.get('vz_est', ''), recorded_phase=old.get('state', ''))
             writer.writerow(new)
     labels = {0: 'PAD', 1: 'BOOST', 2: 'COAST', 3: 'DESCENT', 4: 'LANDED'}
     previous = None

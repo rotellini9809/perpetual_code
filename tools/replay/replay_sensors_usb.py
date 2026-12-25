@@ -160,7 +160,7 @@ def run(client, prepared, output, record_bytes=0, measure_timing=False, realtime
         client.request('flights timing reset')
     fields = ['t_ms', 'source_t_us', 'phase', 'imu_valid', 'baro_updated', 'z_est', 'vz_est',
               'ba_est', 'az_est', 'compute_us', 'triggered', 'starts', 'mode',
-              'recorded_z_est', 'recorded_vz_est', 'recorded_legacy_state']
+              'recorded_z_est', 'recorded_vz_est', 'recorded_phase']
     if realtime:
         fields.extend(('send_late_us', 'round_trip_us'))
     labels = {0: 'PAD', 1: 'BOOST', 2: 'COAST', 3: 'DESCENT', 4: 'LANDED'}
@@ -219,7 +219,7 @@ def run(client, prepared, output, record_bytes=0, measure_timing=False, realtime
                 result.update(source_t_us=old['t_us'], triggered=json.dumps(response['triggered']),
                               starts=json.dumps(response['starts']), mode='VIRTUAL',
                               recorded_z_est=old.get('z_est', ''), recorded_vz_est=old.get('vz_est', ''),
-                              recorded_legacy_state=old.get('state', ''))
+                              recorded_phase=old.get('state', ''))
                 if pacer:
                     result.update(send_late_us=late, round_trip_us=round_trip)
                 writer.writerow(result)

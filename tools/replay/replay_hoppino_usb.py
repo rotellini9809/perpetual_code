@@ -11,7 +11,7 @@ from device_client import DeviceConnection
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / 'datasets/hoppino_VOLO_UFFICIALE.csv'
-PHASES = {0: 'PAD', 1: 'BOOST', 2: 'COAST', 3: 'DESCENT', 4: 'DESCENT', 5: 'LANDED'}
+PHASES = ('PAD', 'BOOST', 'COAST', 'DESCENT', 'LANDED', 'BOOST 2', 'COAST 2', 'ABORT')  # FlightPhase numbering.
 
 
 def load_samples(path):
@@ -27,8 +27,8 @@ def load_samples(path):
                     raise ValueError('Wrong column count')
                 if not row['t_us'].isascii() or not row['t_us'].isdigit() or int(row['t_us']) % 1000:
                     raise ValueError('Invalid timestamp')
-                if row['state'] not in ('0', '1', '2', '3', '4', '5'):
-                    raise ValueError('Unknown legacy state')
+                if row['state'] not in [str(i) for i in range(len(PHASES))]:
+                    raise ValueError('Unknown phase')
                 # Rule evaluation uses milliseconds; the dataset is whole milliseconds in us.
                 stamp, state = int(row['t_us']) // 1000, int(row['state'])
                 altitude, velocity = float(row['z_est']), float(row['vz_est'])

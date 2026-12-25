@@ -2,7 +2,6 @@
 #include <cstdint>
 
 namespace recovery {
-// New mapping: never cast the legacy APOGEE/CHUTE_DEPLOYED enum into this type.
 enum class FlightPhase : uint8_t { Pad = 0, Boost = 1, Coast = 2, Descent = 3, Landed = 4, Boost2 = 5, Coast2 = 6, Abort = 7 };
 constexpr uint8_t BoostMask = 1u << 1;
 constexpr uint8_t CoastMask = 1u << 2;

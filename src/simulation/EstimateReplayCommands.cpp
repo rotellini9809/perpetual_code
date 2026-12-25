@@ -20,15 +20,15 @@ bool EstimateReplayCommands::dispatch(const char *command, const char *arguments
     const auto pending = run_.stop(mode);
     data.add(",\"active\":false,\"samples\":%lu,\"cancelled_pending\":%u", static_cast<unsigned long>(progress.samples), pending);
   } else if (t.count == 5 && t.is(0, "sample")) {
-    uint32_t time = 0, legacy = 0; float altitude = 0, velocity = 0;
+    uint32_t time = 0, phase = 0; float altitude = 0, velocity = 0;
     if (!active()) error = "NOT_REPLAYING";
-    else if (!protocol::unsignedNumber(t[1], time) || !protocol::unsignedNumber(t[2], legacy) || legacy > 5 ||
+    else if (!protocol::unsignedNumber(t[1], time) || !protocol::unsignedNumber(t[2], phase) ||
+             phase > uint32_t(recovery::FlightPhase::Abort) ||
              !protocol::floating(t[3], altitude) || !protocol::floating(t[4], velocity)) error = "INVALID_ARGUMENT";
     else if (!run_.validTime(mode, time)) error = "INVALID_TIMESTAMP";
     else {
       recovery::FlightSnapshot s;
-      s.phase = legacy <= 2 ? static_cast<recovery::FlightPhase>(legacy) :
-          (legacy == 5 ? recovery::FlightPhase::Landed : recovery::FlightPhase::Descent);
+      s.phase = static_cast<recovery::FlightPhase>(phase);
       s.phaseValid = true; s.phaseMeasuredMs = time; s.sequence = uint64_t(progress.samples) + 1;
       s.altitude.value = altitude; s.altitude.valid = std::isfinite(altitude);
       s.altitude.measuredMs = time; s.altitude.sequence = s.sequence;

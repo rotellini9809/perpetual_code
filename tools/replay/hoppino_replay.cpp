@@ -61,14 +61,8 @@ float number(const std::string &text) {
   return value; // NaN/Infinity become explicitly invalid estimates below.
 }
 FlightPhase phase(uint64_t state) {
-  switch (state) {
-    case 0: return FlightPhase::Pad;
-    case 1: return FlightPhase::Boost;
-    case 2: return FlightPhase::Coast;
-    case 3: case 4: return FlightPhase::Descent;
-    case 5: return FlightPhase::Landed;
-    default: throw std::runtime_error("Unsupported legacy state: " + std::to_string(state));
-  }
+  if (state > uint64_t(FlightPhase::Abort)) throw std::runtime_error("Unsupported phase: " + std::to_string(state));
+  return static_cast<FlightPhase>(state);
 }
 const char *phaseName(FlightPhase p) {
   switch (p) {

@@ -24,7 +24,7 @@ def check_hoppino_replay():
 
         header = 't_us,z_est,vz_est,state\n'
         # Reordered columns, CRLF and missing estimate values are accepted.
-        run('state,vz_est,t_us,z_est\r\n0,0,100000,0\r\n3,-10,200000,50\r\n4,-10,450000,nan\r\n5,0,500000,0\r\n')
+        run('state,vz_est,t_us,z_est\r\n0,0,100000,0\r\n3,-10,200000,50\r\n3,-10,450000,nan\r\n4,0,500000,0\r\n')
         events = list(csv.DictReader(output.open()))
         starts = [e for e in events if e['event'] == 'output_start']
         assert [(e['output_kind'], e['t_ms']) for e in starts] == [('pyro', '100'), ('servo', '100')]
@@ -38,7 +38,7 @@ def check_hoppino_replay():
         assert result.returncode != 0 and output.read_bytes() == existing
         for text in [
             '', header, 't_us,z_est,state\n0,0,0\n', 't_ms,z_est,vz_est,state\n0,0,0,0\n', header + '1500,0,0,0\n',
-            header + '0,0,0,6\n', header + '0,0,0,0\n0,0,0,1\n',
+            header + '0,0,0,8\n', header + '0,0,0,0\n0,0,0,1\n',
             header + '10000,0,0,0\n9000,0,0,1\n', header + '-1,0,0,0\n',
             header + '0,bad,0,0\n', header + '0,0,0\n',
             header + '0,0,0,0extra\n',
