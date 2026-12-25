@@ -28,10 +28,9 @@ one command); flight space grows while flying and the oldest flights are overwri
 Nothing else exists: no separate calibration, identity or settings sectors and no reserved gaps.
 The map is fixed in `include/storage/FlashLayout.h` (compile-time checks for alignment and
 disjoint regions); constructors accept only FlashDevice and alternate layouts are not supported.
-`flights format` erases only blocks 1..255 (directory and ring); block 0 is erased only by its own
-journal compaction or by the diagnostic ERASE ALL. A device with the previous layout (directory at
-0x005000) mounts as `Directory`/`Corrupt` and needs `flights format`; its old calibration, rules
-and settings are not read and must be saved again.
+`flights format` erases only the directory banks (blocks 1..2); ring data stays until a new
+flight reuses its blocks. Block 0 is erased only by its own journal compaction or by the
+diagnostic ERASE ALL.
 
 ## Device journal v1 (block 0)
 
@@ -128,9 +127,8 @@ checked before bounded decoding. Payload field order:
    (u32).
 6. That rule's assignments, each 6 bytes: output kind (u8), one-based channel (u8),
    additional channel delay (u32 milliseconds). Activation waits for rule delay plus channel
-   delay. This reuses the existing word without changing the format/version; the previous
-   firmware wrote zero here. The offline downloader exports this field as `delay_ms` from
-   each frozen recording snapshot.
+   delay. The offline downloader exports this field as `delay_ms` from each frozen recording
+   snapshot.
 
 7. Continuous control surface rule: servo channel mask (u8, bits 0..3), condition count (u8),
    followed by that many conditions with the same 19-byte encoding. Mask zero disables
@@ -199,28 +197,9 @@ table, summary; at most 8 KiB) occupies the start of block `b`; v4 sample blocks
 logical offset `headerBytes`. 2 KiB sample blocks never straddle a 64 KiB block, and each stores
 its physical address.
 
-- **Placement.** A new flight starts at the block after the newest retained flight (block 0 on
-  an empty directory).
-- **Arming.** Own and erase a base of 8 blocks (512 KiB, about 30 s at 476 Hz) before the flight
-  starts. Measured on the board: 8 erases in about 1.2 s; preparation about 1.5 s.
-- **Growth.** When less than 128 KiB (about 7.5 s at 476 Hz) of erased space remains ahead, own
-  8 more blocks: write the directory update first, then erase them one 64 KiB block at a time
-  (asynchronous erase command and status polling on core 1). While an erase is busy nothing else
-  touches the flash: sealed 2 KiB blocks wait in a RAM ring of 16 (28 KiB, about 2 s at 476 Hz,
-  the W25Q128JV worst-case 64 KiB erase time) and are written once the erase completes.
-- **Overwrite.** Blocks needed by growth or placement that belong to older flights are freed by
-  invalidating those flights, oldest first, whatever their status (including Corrupt), before
-  any erase. A flight is invalidated whole even if only part of it is needed.
-- **Full.** The current flight stops with StoppedFull only when its next block would be its own
-  first block, after the whole ring is used (about 16 minutes at 476 Hz, see [recording time](#size-and-recording-time)).
-
-### Logging rate by phase
-
-PAD keeps the [pre-launch history](#pre-launch-history) (last 0.5 s at full rate, 10 Hz for the
-10 s before). BOOST, COAST and DESCENT are logged at the full IMU rate. LANDED is logged at 10 Hz
-(one sample per 100 ms with the newest barometer reading attached, decimation GAPs flagged
-deliberate) for the 15 s landing window, after which the run closes. State changes between kept
-samples appear on the next kept sample; output start times stay exact in the header starts table.
+Placement, growth, overwrite of older flights and the logging rate by phase are runtime behavior:
+see [Storage](STORAGE.md#preparation-and-allocation). Sizes are in
+[recording time](#size-and-recording-time).
 
 ## Recording header v8
 
@@ -283,8 +262,8 @@ page is programmed once between erases. Creation is acknowledged only after deco
 normal read path.
 
 The header omits a flight ID, firmware ID, launch pressure, ranges and nominal rate. The
-sequence remains directory/block bookkeeping. The control surface law version is frozen separately. Current header v8 always reserves the final
-summary; v1..v7/unknown headers are rejected without migration. Layout equations are:
+sequence remains directory/block bookkeeping. The control surface law version is frozen separately. Header v8 always reserves the final
+summary. Layout equations are:
 
 ```text
 tableOffset   = 512 + align256(configBytes)
@@ -320,8 +299,7 @@ damaged slot does not invalidate other slots or immutable metadata.
 
 ## Samples and blocks v4
 
-Replaces v3 together with recording header v8 (descriptor byte 25 = 4). There is no reader for
-v3 or header v7: old recordings report `UnsupportedVersion`; `flights format` clears them.
+Used with recording header v8 (descriptor byte 25 = 4).
 `FlightLogCodec` encodes on the storage worker (core 1); `FlightLogDecoder.h` is the C++
 reference decoder used by host tests and `tools/replay/flight_log.py` the PC decoder.
 
@@ -362,7 +340,7 @@ fill one 64 KiB block and a block never straddles two.
 | 1788 | 4 | CRC-32/ISO-HDLC over body bytes 0..1787 |
 
 Commit page: magic 0x4D435350 at offset 0, body CRC at 4, its uint32 complement at 8; remaining
-bytes FF (unchanged from v3). A block is committed once those 12 bytes follow the body. The
+bytes FF. A block is committed once those 12 bytes follow the body. The
 writer programs the 7 body pages with `programErased()` (each 64 KiB block is erased just
 before use, at arming or by growth; the driver verifies each page), then the commit page, then reads the 2 KiB back
 once and compares it end to end. A write failure is never retried. Bytes 40..55 make every block decodable on its own: a decoder
@@ -435,23 +413,19 @@ While the phase is PAD nothing reaches flash. Core 1 keeps the last 0.5 s of gro
 and, before that, one group every 100 ms for 10 s (the latest barometer and state travel with
 each kept group). On the first non-PAD frame it encodes the 10 Hz history, then the full-rate
 tail, both with FRAME flag bit 1 and decimation GAPs, then continues live. A run that ends in
-PAD is discarded as today for hardware; simulation/HIL write their buffer at close. Writing the
-buffer (about 11 KB) takes about 40 ms of core 1 while live frames wait in the 128-entry queue
-(about 270 ms at 476 Hz). On the board, the Hoppino replay (200 Hz, 8.2 s of PAD) keeps 175
-history samples and, with LANDED at 10 Hz, 4563 of 6600 overall; the boost-time
-write is the longest worker job (about 75 ms, queue peak 17 of 128).
+PAD is discarded for hardware; simulation/HIL write their buffer at close. Writing the
+buffer (about 11 KB) takes tens of milliseconds of core 1 while live frames wait in the
+128-entry queue (about 270 ms at 476 Hz); board figures are in
+[Validation](../testing/VALIDATION.md#sensor-rate-flash-speed-and-flight-log-v4---18-november-2026).
 
 ### Size and recording time
 
 At 476 Hz with valid estimates: FRAME 28 B x 476 + BARO 8 B x 100 = 14.1 KB/s of records; with
-84 % payload efficiency (1724 of 2048 bytes) about 16.8 KB/s of flash. Measured on the board:
-about 55 frames per block and 7.8 ms of worker time per block (write + read-back), i.e. about 7 %
-of core 1 at 476 Hz.
+84 % payload efficiency (1724 of 2048 bytes) about 16.8 KB/s of flash.
 
-**Recording time per flight: about 16 minutes at the full IMU rate**, counted from launch. This
-was measured on the board on 20 November 2026: flight 40 filled the whole ring with 464015
-full-rate samples (974 s at 476.2 Hz), 31 growths and 16.58 MB
-([Validation](../testing/VALIDATION.md#physical-arming-on-the-bench---19-november-2026)).
+**Recording time per flight: about 16 minutes at the full IMU rate**, counted from launch
+(confirmed on the board, see
+[Validation](../testing/VALIDATION.md#physical-arming-on-the-bench---19-november-2026)).
 
 | Space | Size | Full-rate time at 476 Hz |
 |---|---|---|
@@ -468,8 +442,7 @@ written. LANDED at 10 Hz for the 15 s landing window costs about 150 samples.
 
 When the ring is full, later samples are dropped and counted (`StorageFull`). The flight itself
 carries on without storage: phases, rules and outputs still run, output starts are still recorded
-in their own reserved space, and the flight closes as StoppedFull at the end of the run. Flight 40
-went on for another 208 s after the ring filled, and its DESCENT servo start was recorded.
+in their own reserved space, and the flight closes as StoppedFull at the end of the run.
 
 ### Transfer
 
@@ -527,9 +500,10 @@ unclosed directory entry does not turn that entry into Completed after a restart
 ## Compatibility
 
 Component versions are independent: device journal v1, flight directory v2, configuration
-codec v3, recording header v8, sample blocks v4, start slots and summary v1. Only configuration codec v3 is read and written;
-older packages and snapshots are rejected. There is no conversion or legacy decoder.
-No automatic erase or migration writes occur at boot; the previous layout is not read. `flights info` reports `config_version:3`
+codec v3, recording header v8, sample blocks v4, start slots and summary v1. Only these versions are read and written:
+older ones (including recordings with header v7 or sample blocks v3) report `UnsupportedVersion`
+and are cleared with `flights format`. There is no conversion or legacy decoder, and no
+automatic erase or migration at boot. `flights info` reports `config_version:3`
 and `flights config` exports that codec.
 The frozen whole-image FNV64 regression value is
 `0xf00e48afbf5b4dc9` (header v8, sample blocks v4; the fixture uses zero channel delays).
@@ -537,8 +511,7 @@ The frozen whole-image FNV64 regression value is
 ## Per-flight calibration snapshot (header v8)
 
 Descriptor bytes 160..223 store the immutable startup calibration, covered by the same
-CRC and commit as the configuration snapshot. Old header versions are unsupported;
-use explicit `flights format` to start with the new format. The rule codec is v3.
+CRC and commit as the configuration snapshot.
 
 | Descriptor offset | Width | Meaning |
 |---|---|---|

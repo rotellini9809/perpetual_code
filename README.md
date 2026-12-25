@@ -47,7 +47,6 @@
 
 - [Features](#features)
 - [Screenshots](#screenshots)
-- [Workflow](#workflow)
 - [How it works](#how-it-works)
 - [Repository layout](#repository-layout)
 - [Quick start](#quick-start)
@@ -60,7 +59,7 @@
 
 ### Firmware
 
-- **Sensing**: LSM6DSV32X IMU (±32 g, ±2000 °/s) at 480 Hz and BMP581 barometer at 100 Hz,
+- **Sensing**: LSM6DSV32X IMU (±32 g, ±2000 °/s) at 480 Hz (476 Hz actual) and BMP581 barometer at 100 Hz,
   read through the IMU FIFO with per-sample timestamps.
 - **Navigation**: attitude estimation, vertical Kalman filter and flight phase detection
   (PAD → BOOST → COAST → DESCENT → LANDED), with a configurable board mounting orientation and
@@ -73,11 +72,11 @@
 - **Control surfaces**: a continuous servo control interface where you plug in your own control law.
 - **Flight recording**: sensor data, estimates and events are logged to the onboard 16 MB flash
   from the second core, so recording never blocks the flight loop. Each flight can record **about
-  16 minutes** from launch at the full IMU rate (476 Hz). Flights survive power loss; when a new
+  16 minutes** from launch at the full IMU rate. Flights survive power loss; when a new
   flight needs space, the oldest ones are overwritten.
 - **USB and Bluetooth**: the same command protocol runs over USB serial and over the JDY-34
   Bluetooth module, and both links can be used at the same time.
-- **Simulation and hardware-in-the-loop**: replay a recorded flight on the real board, either
+- **On-board simulation and sensor replay**: run a recorded flight on the real board, either
   with simulated outputs or driving the real ones, to test a configuration end to end on the
   ground.
 - **Status LED and power saving**: an RGB LED shows the flight phase, and the board powers its
@@ -85,10 +84,10 @@
 
 ### Desktop app
 
-- **Dashboard**: connection, live sensors, battery, preflight checks and arming.
-- **Configuration**: build recovery rules, set servo endpoints and calibrate the IMU, with the
-  same validation the firmware applies.
-- **Test and simulation**: run on-board simulations and hardware-in-the-loop sessions.
+- **Dashboard**: sensor status, preflight checks, pyro continuity, servo preparation and arming.
+- **Configuration**: build recovery rules, set servo endpoints and calibrate the IMU; the board
+  validates the rules before saving them.
+- **Test and simulation**: run on-board simulations, optionally driving the real outputs.
 - **Recorded flights**: download flights to CSV, plot them and review their details.
 - **Settings**: board orientation, state machine, control surfaces, Bluetooth name, language,
   factory reset and memory format. **Console** for raw commands.
@@ -115,25 +114,6 @@
     <td align="center">Recorded flights</td>
   </tr>
 </table>
-
-## Workflow
-
-Preparing a flight with the app takes eight steps. The [app guide](docs/APP_GUIDE.md) explains
-each one with screenshots.
-
-1. **[Set up the board](docs/APP_GUIDE.md#step-1--set-up-the-board)**: orientation, flight mode
-   and Bluetooth name.
-2. **[Calibrate the IMU](docs/APP_GUIDE.md#step-2--calibrate-the-imu)** on its six faces.
-3. **[Create the recovery rules](docs/APP_GUIDE.md#step-3--create-the-recovery-rules)**: when each
-   pyro or servo fires.
-4. **[Set the servo positions](docs/APP_GUIDE.md#step-4--set-the-servo-positions)**, if you use
-   servos.
-5. **[Test with a simulation](docs/APP_GUIDE.md#step-5--test-with-a-simulation)** on the board.
-6. **[Check the result](docs/APP_GUIDE.md#step-6--check-the-result)** in the flight plots.
-7. **[On the pad](docs/APP_GUIDE.md#step-7--on-the-pad-checks-and-arming)**: preflight checks,
-   pyro continuity, servo preparation and ARM.
-8. **[After the flight](docs/APP_GUIDE.md#step-8--after-the-flight)**: download the data and look
-   at the plots.
 
 ## How it works
 
@@ -166,7 +146,7 @@ flowchart TB
     T <--> App("Desktop app / PC tools")
 ```
 
-Real sensors, a hardware-in-the-loop stream from the PC and the on-board simulated flight all
+Real sensors, a sensor stream from the PC and the on-board simulated flight all
 go through the same navigation, rules, output and recording code. What you test on the ground
 is the code that flies. For details, see [Architecture](docs/technical/ARCHITECTURE.md).
 
@@ -218,8 +198,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe perpetual_app/main.py
 ```
 
-The app finds the board by itself: it tries USB first, then Bluetooth, so you never have to pick
-a COM port. To connect over Bluetooth, first **pair the board in Windows**
+The app finds the board by itself: it tries USB first, then Bluetooth, and asks you to choose
+only if it finds more than one board. To connect over Bluetooth, first **pair the board in Windows**
 (**Settings → Bluetooth & devices → Add device**). It appears as `Perpetual`, or
 `Perpetual-<suffix>` if you renamed it. The app does not pair devices itself.
 
@@ -231,16 +211,9 @@ The app starts in English; you can switch to Italian in **Settings → Language*
 
 ### Firmware entry points
 
-[`platformio.ini`](platformio.ini) builds one entry point at a time. Uncomment exactly one
-`build_flags` line:
-
-| Flag | Purpose |
-|---|---|
-| `MAIN` | The flight computer application (default) |
-| `SMOKE_TEST`, `SENSOR_TEST` | Basic board bring-up and sensor checks |
-| `BLUETOOTH_TEST`, `BLUETOOTH_NAME_TEST` | JDY-34 radio diagnostics |
-| `FLASH_TEST`, `FLASH_DIRECTORY_TEST` | Flash memory and flight directory diagnostics |
-| `CONFIG_STORE_TEST` | Configuration storage diagnostics |
+[`platformio.ini`](platformio.ini) builds one entry point at a time: uncomment exactly one
+`build_flags` line. `MAIN` is the flight application; the diagnostic builds are listed in the
+[test guide](docs/testing/README.md#manual-firmware-modes).
 
 Firmware dependencies are pinned to exact versions or commits: the RP2350 platform (and with it
 the Arduino-Pico framework and toolchain), Adafruit NeoPixel, the Bosch BMP5 driver and the ST
@@ -285,7 +258,7 @@ Replace `COMx` with the board's port: USB, or the outgoing Bluetooth SPP port.
 |---|---|
 | `python tools/device_client.py --port COMx --watch` | Connect and watch the board's replies (Ctrl+C to quit) |
 | `python tools/device_client.py --port COMx --command "config show"` | Send a single command |
-| `python tools/replay/replay_sensors_usb.py --port COMx` | Stream a recorded flight's sensor data to the board (hardware-in-the-loop) |
+| `python tools/replay/replay_sensors_usb.py --port COMx` | Stream a recorded flight's sensor data to the board |
 | `python tools/replay/run_simulation_usb.py --port COMx` | Run the built-in simulated flight on the board |
 | `python tools/measure_live_sensors.py --port COMx --output rates.json` | Measure the live sensor sample rates |
 
@@ -299,26 +272,6 @@ default is [`datasets/hoppino_VOLO_UFFICIALE.csv`](datasets/hoppino_VOLO_UFFICIA
 
 Start from the [documentation map](docs/README.md). To learn the desktop app, read the
 [app guide](docs/APP_GUIDE.md).
-
-**Technical reference**
-
-- [Architecture](docs/technical/ARCHITECTURE.md): source layout and runtime path
-- [Flight state machines](docs/technical/STATE_MACHINES.md): single-stage and two-stage
-- [Navigation and calibration](docs/technical/NAVIGATION.md)
-- [Configuration and recovery rules](docs/technical/CONFIGURATION.md)
-- [Control surfaces](docs/technical/CONTROL_SURFACES.md)
-- [Storage behavior](docs/technical/STORAGE.md) and [binary formats](docs/technical/STORAGE_FORMAT.md)
-- [USB / Bluetooth protocol](docs/technical/USB.md)
-- [Desktop app](docs/technical/DESKTOP.md)
-- [Hardware, pinout and datasheets](docs/HARDWARE.md)
-
-**Testing and validation**
-
-- [Test guide and on-board diagnostics](docs/testing/README.md)
-- [Bluetooth diagnostics](docs/testing/README.md#bluetooth-diagnostics)
-- [Simulation and replay](docs/testing/SIMULATION.md)
-- [Recording, download and timing](docs/testing/RECORDING.md)
-- [Validation records](docs/testing/VALIDATION.md)
 
 ## Author and license
 

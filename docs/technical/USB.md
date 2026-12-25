@@ -21,8 +21,8 @@ services both on every pass and never waits for either. The board sends nothing 
   including an optional ID and CR. Longer lines are discarded up to the next LF and never executed.
 - Arguments are ASCII. Control characters, malformed IDs and extra arguments are rejected.
 - Prefix a request with `@<id>` (`0` to `4294967295`) to get a single compact JSON reply, for
-  example `@42 status`. Without an ID, `ping`, `info`, `status`, `sensors` and `help` reply in
-  readable text; other commands reply in JSON anyway.
+  example `@42 status`. Without an ID, `ping`, `info`, `status`, `sensors`, `diag` and `help` reply
+  in readable text; other commands reply in JSON anyway.
 
 **IDs and retries.** IDs must increase within a connection. The board keeps the last numbered
 request and its reply: sending exactly the same request again returns the cached reply without
@@ -39,8 +39,7 @@ is pending, further requests on that link are not processed. Large inspections a
 example rule by rule) so every reply fits. Names are escaped in JSON, and non-finite numbers are
 sent as `null` with a validity flag.
 
-Bluetooth throughput is limited by the 230400-baud UART (about 23 kB/s before any overhead), so
-USB is preferable for large downloads.
+The Bluetooth link is much slower than USB (a few KB/s), so use USB for large downloads.
 
 ## Ownership
 
@@ -60,6 +59,8 @@ authentication.
 `DeviceConnection` in `device_client.py` owns one worker thread, the serial port and a FIFO of up
 to 32 requests. A session counts as connected only after `info` identifies a Perpetual board and
 `control status` identifies the link; opening the port or pairing in Windows is not enough.
+`info` reports `protocol_version` (2); the client refuses a different version, so the app and the
+firmware are updated together when it changes.
 
 | State | Meaning |
 |---|---|
@@ -139,8 +140,7 @@ older than 100 ms or not finite. While a run is active, idle sensor polling paus
 `diag` stack figures are high-water marks since boot: both stacks are painted at startup and
 scanned on request (core 0: from the top of SCRATCH_Y down to the end of SCRATCH_X, 8 KiB, because
 its use exceeds the 4 KiB of SCRATCH_Y; core 1: the 8 KiB worker stack).
-`stack_exhausted` means the lowest painted word was overwritten. Loop and run figures restart
-when a run begins, so after a run they describe that run until the next one starts.
+`stack_exhausted` means the lowest painted word was overwritten.
 
 ## Power saving
 
@@ -227,8 +227,7 @@ factory module answering at 9600 with no active link is set up once (names `Perp
 ignores are repeated (the first `AT` for about 4 s, others three times); writes and resets are
 sent once. Every boot then reads the SPP packet size (`AT+MTU`). With the factory `MTU0` several PC
 adapters (MediaTek, Intel) lost replies and dropped the link; `MTU1` ("compatible") fixed it at
-about one third less throughput (bench, December 2026: 3.2 instead of 4.7 KB/s, `status` in 180
-instead of 120 ms). So a module at `MTU0` with no active link gets `AT+MTU1` once per power-up,
+about one third less throughput. So a module at `MTU0` with no active link gets `AT+MTU1` once per power-up,
 read back, without a restart; it applies from the next connection. A module that rejects or
 ignores `AT+MTU` still starts, with `mtu` unknown. If the module is incompatible, Bluetooth stays unavailable while USB and the flight
 loop continue. A module restart notification (`+START=OK`) repeats the startup.

@@ -7,8 +7,13 @@ map/offsets; [Recording](../testing/RECORDING.md) owns commands and timing usage
 
 ## Driver and verification
 
-`FlashLogger` operates the fixed W25Q128 at the board's 18.75 MHz SPI setting (FLASH_TEST `c`: error-free to 37.5 MHz, 75 MHz fails). Busy waits poll status every 10 us for the first 5 ms (page programs take ~0.4 ms), then every 1 ms. Flight sample blocks use `programErased()`, which skips the pre-write NeedsErase read because each 64 KiB block was erased just before use; post-write verification is unchanged. `eraseRange()` uses 64 KiB, 32 KiB or 4 KiB erases by alignment (no read-back). Flight blocks are erased with `startBlockErase()`/`eraseDone()`: the 64 KiB erase command is issued and its status polled from the worker loop, so core 1 never blocks for the erase itself (3 s timeout).With log format v4 ([2 KiB blocks of tagged records](STORAGE_FORMAT.md#samples-and-blocks-v4)) the worker needs about 7.8 ms per block including one end-to-end read-back, about 7% of core 1 at 476 Hz; PAD samples stay in the RAM pre-launch history and reach flash only at the first non-PAD sample. Initialize wakes the
-chip, requires three matching supported JEDEC reads and waits for ready. Read/program/erase
+`FlashLogger` operates the fixed W25Q128 at the board's 18.75 MHz SPI setting ([Hardware](../HARDWARE.md)). Busy waits poll status every 10 us for the first 5 ms (page programs take ~0.4 ms), then every 1 ms. Flight sample blocks use `programErased()`, which skips the pre-write NeedsErase read because each 64 KiB block was erased just before use; post-write verification is unchanged. `eraseRange()` uses 64 KiB, 32 KiB or 4 KiB erases by alignment (no read-back). Flight blocks are erased with `startBlockErase()`/`eraseDone()`: the 64 KiB erase command is issued and its status polled from the worker loop, so core 1 never blocks for the erase itself (3 s timeout).
+
+Samples are written as [2 KiB blocks of tagged records](STORAGE_FORMAT.md#samples-and-blocks-v4),
+each read back once end to end. PAD samples stay in the RAM pre-launch history and reach flash
+only at the first non-PAD sample.
+
+Initialize wakes the chip, requires three matching supported JEDEC reads and waits for ready. Read/program/erase
 reject invalid arguments, bounds and alignment. Program preflights the entire range for
 forbidden 0-to-1 changes, splits at page boundaries, checks write-enable and verifies each
 written chunk. Erase verifies all 4096 bytes. Multi-page writes are not atomic; failure may
@@ -16,15 +21,13 @@ leave a programmed prefix.
 
 Busy polling uses wrap-safe milliseconds: 20 ms for a page program and 1 to 3 s for an erase,
 depending on its size. Timeout clears driver readiness; `flights recover` does not reinitialize the driver.
-Reboot is the current application route to reinitialization; in-place timeout recovery was
-explicitly deferred. JEDEC/SR/legacy-ID reads diagnose communication/identity, not memory
+Only a reboot reinitializes the driver. JEDEC/SR/legacy-ID reads diagnose communication/identity, not memory
 integrity. There is no whole-chip erase command.
 
 `FlashLoggerAdapter` maps typed errors; `ProfiledFlashDevice` adds outer operation,
 address/length and RAM statistics. `VerifiedPage` performs a shared program/readback comparison,
 allocating nothing and never retrying or erasing. Stores preserve their commit ordering; sample
-commits retain full-block validation. Driver and store readbacks have separate contracts and
-have not been removed as a speculative speedup.
+commits retain full-block validation. Driver and store readbacks have separate contracts.
 
 ## Preparation and allocation
 
@@ -44,8 +47,7 @@ Begin validates the frozen plan/modes, compacts the directory if fewer than 65 s
 and places the new flight in the block after the newest retained one. Older flights that own
 any of the needed blocks are invalidated first, oldest first and whatever their status
 (Interrupted, Completed, StoppedFull, Corrupt), as is the oldest flight when 32 are already
-retained. DirectoryFull and SequenceExhausted remain distinct errors; NoSpace no longer happens
-while the ring holds only older flights.
+retained. DirectoryFull and SequenceExhausted are distinct errors.
 
 The transaction is: commit a new Recording reservation of 8 blocks (committed length zero), erase
 those blocks, create/verify the header at the start of the first one, then publish the
@@ -60,9 +62,9 @@ the RAM ring is full the append waits for the erase. Growth stops only when the 
 be the flight's own first block, after about 16 minutes at 476 Hz ([recording
 time](STORAGE_FORMAT.md#size-and-recording-time)); later samples are dropped and counted while the
 flight continues, output starts are still recorded, and the flight closes as StoppedFull at run
-end. In LANDED the recorder
+end. BOOST, COAST and DESCENT are logged at the full IMU rate. In LANDED the recorder
 keeps one sample every 100 ms (with the newest barometer reading) and records the skipped ones as
-deliberate GAPs.
+deliberate GAPs, for the 15 s landing window; then the run closes.
 
 ## Producer and worker contract
 
@@ -77,8 +79,7 @@ MAIN has a 128-slot sample FIFO (about 270 ms at 476 Hz) and separate eight-star
 release/acquire indices, no allocation/overwrite, and quiescent-only reset. Full queue returns
 Backpressure; full sample extent returns Full. HIL counts producer rejects and worker background
 drops separately and reports their sum. Saved means verified persistence, not successful
-enqueue. Queue size cannot fix insufficient sustained throughput; the 1 MHz measurements
-demonstrated that.
+enqueue. Queue size cannot fix insufficient sustained throughput.
 
 Physical arming submits preparation to core 1 with `beginAsync`: Preparing -> Prepared -> Running.
 Core 0 keeps servicing USB/Bluetooth and accepts disarm while erase/verification runs.
@@ -118,8 +119,8 @@ accepted.
 
 Abort requests RAM abandonment at the worker's next cancellation check; it does not forcibly
 interrupt an executing flash operation. Native abort performs no flash writes and preserves the
-durable Recording entry. No progress deadline or forced ownership transfer was added: a stalled
-worker still owns storage, while core 0 remains free. Idle preparation/settings/scans may still
+durable Recording entry. A stalled worker keeps owning storage (there is no progress deadline),
+while core 0 remains free. Idle preparation/settings/scans may still
 block core 0.
 
 ## Recovery and corruption

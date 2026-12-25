@@ -41,7 +41,7 @@ A **sensor source** supplies measurements only, never estimates, phases or outpu
 There are three:
 
 - `HardwareSensorSource`: the real IMU and barometer (see [Hardware](../HARDWARE.md#sensors)).
-- `HilSensorSource`: frames sent by the PC over USB, one frame at a time.
+- `HilSensorSource`: frames sent by the PC, one frame at a time.
 - `SimulatedSensorSource`: the embedded Hoppino flight (200 Hz) or a synthetic two-stage profile.
 
 `FlightRuntime::poll()` reads the selected source and does everything else the same way for all
@@ -98,7 +98,5 @@ The main loop is cooperative: each pass services due sensor work first, then giv
 connection a bounded turn. There are no hardware-timer deadline guarantees, and idle operations
 such as configuration writes can still block core 0 briefly.
 
-`PowerManager` puts the peripherals to sleep after five minutes without operational commands or
-active work, even with clients connected; passive status traffic does not reset the timer. Any
-operational command wakes the board first. USB, Bluetooth and the LED keep running; the MCU itself
-does not deep-sleep. See [Hardware](../HARDWARE.md#status-led-and-power-saving).
+`PowerManager` puts the peripherals to sleep after five idle minutes; see
+[USB/Bluetooth commands](USB.md#power-saving).

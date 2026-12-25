@@ -88,8 +88,8 @@ not proof the physical output never operated.
 Deletion is deliberate, idle/disarmed and permanent at the directory level. It durably
 invalidates before reuse; physical data erasure happens on later allocation.
 Settings/calibration/other retained flights remain protected. Apart from the ring overwriting the oldest
-flights there is no automatic deletion or new user UI; the existing technical command also
-handles Corrupt entries. See [storage lifecycle](../technical/STORAGE.md).
+flights there is no automatic deletion, and the app has no per-flight delete (only
+**Format memory**); the technical command also handles Corrupt entries. See [storage lifecycle](../technical/STORAGE.md).
 
 ## Current USB commands
 
@@ -183,6 +183,5 @@ TIMING_UNAVAILABLE.
 Simulation `cycle` adds source generation and phase/start bookkeeping to processing; it excludes
 idle polls, USB, preparation and final drain. `missed_ticks` counts skipped source slots;
 `max_lateness_us` is arrival after the original next deadline before removing skipped slots.
-`finish_us` measures queued close submission now; historical pre-asynchronous reports measured
-complete drain instead. Observed
+`finish_us` measures queued close submission. Observed
 metrics and the 1 MHz/4 MHz comparison live in [Validation](VALIDATION.md).

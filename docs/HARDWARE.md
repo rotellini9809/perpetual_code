@@ -69,12 +69,9 @@ initialize.
 `HardwareSensorSource` timestamps FIFO frames on the IMU period: each frame advances by exactly
 one period and is pulled 1/32 toward the observed arrival estimate (status-read time minus newer
 queued frames), never later than it, so dt stays regular and drift cannot accumulate. A gap
-re-anchors on the observation and breaks sequence continuity. Measured idle over 30 s: 476.2 Hz,
-0 sequence gaps/overruns/tag errors despite loop stalls up to 3.5 ms, dt 1809-2165 µs around
-2100 µs. Timestamps are estimates within about one poll period, not interrupt edges. The six-face
-accelerometer calibration was run and verified on the board on 25 November 2026 (see
-[Validation](testing/VALIDATION.md#remaining-work-and-limits)); mounting and attitude still need
-qualification before live flight.
+re-anchors on the observation and breaks sequence continuity. Timestamps are estimates within
+about one poll period, not interrupt edges. Measured rates and the calibration and attitude status
+are in [Validation](testing/VALIDATION.md#remaining-work-and-limits).
 
 ## Outputs
 
@@ -120,7 +117,7 @@ delays, checks at most every 20 ms and writes only when the color changes. Brigh
 | State | LED |
 |---|---|
 | Disarmed | Blue; does not imply readiness |
-| Arming (gyro calibration) and servo preparation | Pulsing blue |
+| Arming (gyro collection) and recording preparation | Pulsing blue |
 | PAD | Amber |
 | BOOST, BOOST 2, ABORT | Red |
 | COAST, COAST 2 | Magenta |
@@ -138,9 +135,8 @@ preserved.
 During sleep the pyro enable is off and servo PWM is detached; there is no switch for cutting servo
 supply power. USB, the JDY-34 and the MCU stay on, including the rainbow. Battery ADC polling is
 paused, but the resistor divider stays connected. This is peripheral power saving, not MCU deep
-sleep, and the current reduction has not been measured. Entry/transfer guards and automatic wake
-are specified in [USB/Bluetooth commands](technical/USB.md#power-saving). Physical LED appearance,
-current and IMU sleep/wake behavior still require bench verification.
+sleep. Entry/transfer guards and automatic wake are specified in
+[USB/Bluetooth commands](technical/USB.md#power-saving).
 
 ## Datasheets
 

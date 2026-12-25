@@ -27,19 +27,11 @@ From the repository root:
 ```
 
 `--smoke-test <folder>` (hidden) runs offscreen, saves a screenshot of each page and
-`result.json`, then exits; add `--port` to capture it connected.
+`result.json`, then exits; it stays offline unless `--port` is given.
 
-Tests live in `test/integration/desktop_*.py`. Each area runs on its own:
-
-```powershell
-python tools/run_tests.py --suite desktop               # whole Qt suite
-python tools/run_tests.py --area translations           # one area (python test/integration/desktop_test.py --list)
-python tools/run_tests.py --changed                     # only what uncommitted files affect
-```
-
-New tests go in the matching area module and are registered in `desktop_test.py`; build state
-with `session()` from `desktop_support.py` instead of relying on earlier areas.
-`tools/profile_desktop.py --flight <CSV>` measures page and plot timing offline.
+The desktop tests (`test/integration/desktop_*.py`, one area per process) are run as described in
+the [test guide](../testing/README.md). `tools/profile_desktop.py --flight <CSV>` measures page
+and plot timing offline.
 
 `perpetual_app/build.ps1 [-SkipInstall]` deletes any previous ZIP, builds the portable app with
 PyInstaller into `.pio/desktop_dist/Perpetual/` and runs `package.py`, which adds
@@ -50,21 +42,28 @@ nothing else. That ZIP is the only file to share. Dependencies are pinned in
 
 ## Structure
 
-| File | Responsibility |
+| Change | Start here |
 |---|---|
-| `main.py` | Entry point, palette, language load, window geometry, smoke test and relaunch after a language change |
-| `window.py` | Window shell, sidebar, connection bar, Test and simulation and Console pages |
-| `controller.py` | App state, operations, background polling and applying firmware replies |
-| `connection.py`, `ports.py` | Port discovery and ranking, connect/close lifecycle |
-| `dashboard_page.py`, `arm_button.py` | Dashboard and the hold-to-ARM button |
-| `configuration_page.py`, `dialogs.py`, `configuration.py` | Rule and channel editing, editors, pure configuration model |
-| `surfaces.py`, `surface_dialog.py` | Control surface presentation and editor |
-| `imu_calibration_page.py` | Six-face IMU calibration and verification |
-| `settings_page.py`, `orientation.py` | Device settings, board orientation preview and Euler display convention |
-| `sensor_details.py` | Live sensor window with a 60-second history |
-| `recorded_flights_page.py`, `flight_data.py`, `flight_plot.py` | Flight list, download, CSV loading and plots |
-| `i18n.py`, `translations_it.py` | English UI text and the Italian catalog |
-| `widgets.py`, `assets/style.qss` | Shared widgets and the stylesheet |
+| Startup, palette, window geometry, smoke test, relaunch after a language change | `main.py` |
+| Colours, selection, scrollbars, spacing | `assets/style.qss` |
+| USB/Bluetooth search, choice, connect/close lifecycle | `connection.py`; detection/order in `ports.py` |
+| App state, operations, firmware replies and polling | `controller.py` |
+| Applying operation results to app state | `controller.py`: `_complete` and the `_apply_*` helpers |
+| What is re-read after a command | `controller.py`: `_command_effects` and `_read` |
+| Window shell, connection bar, Simulation and Console views | `window.py`; shared widgets and `restyle()` in `widgets.py` |
+| Hold-to-ARM gesture, animation and isolated preview | `arm_button.py`; `main.py --arm-preview` |
+| Dashboard: configuration summary, sensors, preflight, pyro/servo preparation, ARM | `dashboard_page.py`; navigation to other pages via its signals in `window.py` |
+| Live sensor detail window and 60-second history/plots | `sensor_details.py`; polling in `controller.py` |
+| Configuration view, rule/channel editing, draft footer | `configuration_page.py`; editors in `dialogs.py` |
+| Pure configuration model and firmware draft transactions | `configuration.py` |
+| Six-face IMU calibration and saved verification | `imu_calibration_page.py`; board picture from `board_preview` in `orientation.py` |
+| Control surface editor and recorded conditions | `surface_dialog.py`, `surfaces.py` |
+| Recorded flight curves, actuator markers and phase overlays | `flight_plot.py`; CSV loading in `flight_data.py`, view in `recorded_flights_page.py` |
+| Euler display convention | `orientation.py`: ZYX in an X-up reference; stored NAV Z-up angles and BODY gyro axes stay unchanged |
+| Device settings, bistage and maintenance | `settings_page.py`; board operations in `controller.py` |
+| Board orientation preview and selector | `orientation.py`, embedded in `settings_page.py` |
+| Bluetooth name card and the reconnection after a radio restart | `settings_page.py`; `rename_bluetooth` and `_bluetooth_restart` in `controller.py` |
+| UI language and Italian catalog | `i18n.py`, `translations_it.py`; relaunch in `main.py` |
 
 The serial protocol, request ordering and heartbeat belong to the shared
 [`tools/device_client.py`](../../tools/device_client.py); flight download uses
@@ -101,11 +100,12 @@ readiness never outlives a state change.
 
 Connect searches native RP2350 USB CDC ports first, then paired outgoing Bluetooth SPP ports
 whose name looks like a Perpetual or JDY-34 module. The last verified identity of each transport
-is preferred; if several equal candidates remain, the user chooses. The app never pairs devices.
+is preferred; if several equal candidates remain, the user chooses from a list that shows each
+paired Bluetooth name. The app never pairs devices. `--port` replaces the automatic search.
 
 At startup the app makes one quiet automatic attempt: its failures are not shown. Manual
 attempts, errors after a successful handshake and link loss are shown: the badge turns red, with the
-reason in its tooltip and below the connection bar. When Windows cannot open the Bluetooth port, the
+reason in its tooltip and at the bottom of the window. When Windows cannot open the Bluetooth port, the
 app says what to do and keeps the raw system error in the Console.
 
 The JDY-34 often misses a connection (Windows error 121 after about 5 s) and accepts a later one
@@ -123,23 +123,28 @@ reconnection is after a Bluetooth rename, when the module restarts on purpose.
 ## Behavior by page
 
 **Dashboard.** ARM always requests a normal physical flight and is enabled only when `preflight`
-reports `ready:true`; Recheck refreshes it. ARM and DISARM need a continuous 1.5-second hold;
-releasing, leaving the button, losing focus or navigating away cancels it, and one gesture sends
-one request. Pyro continuity (`pyro continuity`) is informational and never approves ARM. Servo
-preparation lists only applied assignments; an unconfigured servo turns its action into a link to
-the servo editor. POWER SAVE ACTIVE appears during firmware sleep; there are no sleep/wake controls.
+reports `ready:true`; Recheck refreshes it. ARM and DISARM need a continuous 1.5-second hold
+(mouse, Space or Enter); releasing, leaving the button, losing focus, navigating away or a stalled
+UI cancels it, and one gesture sends one request. Pyro continuity (`pyro continuity`) is informational and never approves ARM. Servo
+preparation lists only applied assignments: **Prepare selected** sends `servo arm`, **Release
+servos** sends `servo release`, and a normal flight needs that explicit preparation; an unconfigured servo turns its action into a red **Go
+to configuration** that opens Configuration → Channels with that servo selected. POWER SAVE ACTIVE appears during firmware sleep; there are no sleep/wake controls.
 
 **Configuration.** Editors change a local `Plan`. Apply stages the draft in the board's RAM, validates
 it and saves it, then reads it back; a validation error saves nothing and leaves the draft open on the
 board (`staged`) until the next Apply or Discard. A draft owned by
 another connection is read-only and never discarded silently. Rule IDs are internal and stable;
-users see and reference rules by name. The servo editor previews positions with
+users see and reference rules by name. Condition editors offer second-stage phases only when the
+board's bistage setting is on; "All in-flight phases" is mask 14 in normal mode and 110 in
+bistage, and existing masks are never rewritten when an editor opens. The servo editor previews positions with
 `servo preview` at most 10 Hz, one request in flight, keeping only the latest value; closing it
 releases the servo. Confirm saves only that servo: the applied plan with this servo changed goes
 through the usual staging and `config apply`, and the local draft keeps the other unsaved edits. It
 refuses when a configuration draft is open on the board, or when the board changed since it was read.
 
-**Test and simulation.** One run at a time. Physical outputs is unticked by default and fixed
+**Test and simulation.** One run at a time. The firmware chooses the profile: the embedded Hoppino
+flight in normal mode, a 25 s two-boost synthetic profile in bistage; there is no selector. The
+page sends `sim begin [physical] [record]`. Physical outputs is unticked by default and fixed
 while running; the actual mode always comes from the firmware reply. A virtual run first releases
 any held servo preparation. If a physical run is rejected by preflight, an "Arming blocked" link
 opens the Dashboard and runs Recheck.
@@ -160,7 +165,8 @@ so the rocket standing nose-up reads zero.
 
 **Settings.** Orientation, state machine and control surface enable are saved one by one and verified by
 the board. Factory reset and Format memory ask for confirmation and are blocked during runs. A
-Bluetooth rename restarts the module; the app reconnects once to the same port and checks the name.
+Bluetooth rename restarts the module; the app reconnects to the same port (after 6 s, then every
+3 s for up to 30 s) and checks the name.
 
 **Sensor window.** Opens on demand, keeps 60 seconds of board timestamps, pauses on disconnect
 and clears on reconnect or reboot.

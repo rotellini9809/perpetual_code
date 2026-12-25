@@ -9,8 +9,7 @@ in [Remaining work and limits](#remaining-work-and-limits).
 
 The current host suites, what they cover and how to run them are in the [test guide](README.md);
 the git history records how they evolved. This section keeps only results that still qualify
-behavior. Counts below were true on their date; artifact paths under `.pio` are local and may be
-missing in a clean checkout.
+behavior. Counts below were true on their date.
 
 ### Host-only verification - 19 October 2026
 
@@ -540,7 +539,8 @@ implementation is described in the [technical references](../README.md).
 | Control surfaces | Firmware contract, logging, graphical controls and log plots are implemented with a zero-output placeholder law. The chosen law must be implemented and qualified, and end points verified on hardware. See [Control surfaces](../technical/CONTROL_SURFACES.md) |
 | Failure handling | No MCU watchdog yet. A driver timeout disables driver readiness and the recorder cannot reinitialize it: a restart is needed. Sensor outage and degraded estimates, stalled-worker limits and cleanup of a failed arming's reservation are not specified. See [Storage](../technical/STORAGE.md#failure-diagnostics-and-limits) |
 | Scheduler and storage | Worker close is asynchronous, but a stalled worker retains ownership; idle preparation/settings/scans stay synchronous. The pre-launch history write at boost measured 64-75 ms on the Hoppino replay; growth erases with real sensors measured on the bench (up to 31 growths filling the ring, 476 Hz, no gaps; one 16 ms core 0 stall not yet located); worst-case timing in a real flight and physical brownout coverage are not established. Ring growth/wrap-around/overwrite, 480 Hz load and stack depth measured on the bench on 19 November 2026 (see above): core 0 stack reduced to 5056 of 8192 bytes with a MSPLIM guard; USB traffic delays processing but loses no real IMU frames; one unexplained reboot |
-| Desktop and transports | Six-view USB/SPP app, IMU calibration, orientation, reset/format and power management exist. Not implemented: BLE, direct channel tests, telemetry/monitor subscription and receiver-negotiated binary export (frame, handshake and resume rules). See [USB/Bluetooth](../technical/USB.md#command-reference) |
+| Desktop and transports | Six-view USB/SPP app, IMU calibration, orientation, reset/format and power management exist. Not implemented: BLE, pyro test firing from the app, telemetry/monitor subscription and receiver-negotiated binary export (frame, handshake and resume rules). See [USB/Bluetooth](../technical/USB.md#command-reference) |
+| Power saving | Sleep current reduction is not measured; LED appearance, current and IMU sleep/wake behaviour still need bench verification. See [USB](../technical/USB.md#power-saving) |
 | Bluetooth link | About half of the connection attempts are missed by the module (Windows error 121); the app retries for up to a minute. Cause still open: next tests are the oscilloscope on the module supply (C22), distance and another module. See [Bluetooth diagnostics](README.md#bluetooth-diagnostics) |
 | Release | Reproducible physical flight acceptance, versioned board/firmware qualification and checks of the portable app on a separate Windows machine. Firmware updates from the app are not provided |
 

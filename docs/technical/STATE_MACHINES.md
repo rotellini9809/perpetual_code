@@ -58,8 +58,7 @@ LANDED needs a working barometer.
 
 **Why block means.** A steady descent under a canopy also reads about 1 g with a still gyro: only
 the vertical speed tells it from landing. Single barometer readings measure it poorly: with the
-simulator's 8.5 Pa of noise (about 0.85 m) they spread about 4 m over 2 s at rest, and the
-earlier 1 m window on raw readings never closed in the Simulink HIL. The mean of a 1 s block
+simulator's 8.5 Pa of noise (about 0.85 m) they spread about 4 m over 2 s at rest. The mean of a 1 s block
 (about 50 readings) varies by about 0.1 m. The Kalman velocity was not used: after a hard impact
 without a parachute its accelerometer bias estimate is upset, and it stayed above 1 m/s for about
 25 s on the ground.
@@ -106,8 +105,7 @@ activations stay inhibited; invalid samples simply do not count, and there is no
 
 **Tilt check.** For the whole of COAST 1, including the moment of entry, `θ ≥ 40°` causes an
 immediate ABORT. This is a 40° cone around the vertical in any direction, computed from the
-estimated attitude and the longitudinal axis; rolling around that axis alone never trips it. In
-bistage mode the attitude is initialized from the first valid PAD sample close to 1 g.
+estimated attitude and the longitudinal axis; rolling around that axis alone never trips it.
 
 **Priority in COAST 1**, evaluated in this order each cycle, before the rules:
 
@@ -181,5 +179,4 @@ powered and coasting phases. **A prepared servo is not ARMED**: preparation hold
 PWM position while the board stays DISARMED. Release servos is separate from DISARM, and starting
 a virtual simulation releases any held preparation.
 
-The first physical ARM on a board without a saved IMU calibration stores an identity calibration,
-so that the calibration approval record exists; see [Navigation](NAVIGATION.md#calibration-and-mounting).
+IMU calibration and the gyro collection at arming: [Navigation](NAVIGATION.md#calibration-and-mounting).

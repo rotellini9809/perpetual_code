@@ -32,7 +32,7 @@ python tools/run_tests.py --quick               # Editing: affected host tests, 
 python tools/run_tests.py --changed --plan       # Preview the final selection, without running it
 python tools/run_tests.py --changed             # Finish: affected suites and desktop areas
 python tools/run_tests.py --full --desktop       # Release: all host, recorded-flight and Qt checks
-python tools/run_tests.py                       # All standard host checks (legacy default)
+python tools/run_tests.py                       # All standard host checks
 python tools/run_tests.py --suite bluetooth     # One area
 python tools/run_tests.py --suite storage_recording storage_recovery
 python tools/run_tests.py --full                # Also replay, record and download all Hoppino samples
@@ -40,7 +40,6 @@ python tools/run_tests.py --list
 python tools/run_tests.py --suite desktop        # Optional: requires perpetual_app/build.ps1 environment
 python tools/run_tests.py --area recorded_flights maintenance   # Only these desktop areas
 python tools/run_tests.py --timeout 300         # Per-run limit in seconds (default 120)
-python tools/run_tests.py --changed             # Only what uncommitted/new files affect (or --changed REF)
 ```
 
 `--changed` selects from git: C++ suites through the headers recorded by the last build
@@ -92,8 +91,8 @@ fixture code lives in `desktop_support.py`. To debug one area without the runner
 Python groups are `clients` (shared connection/protocol, pacing, simulation/Bluetooth clients and build-cache behavior),
 `replay` (synthetic estimate CSV), `recorded_replay` (navigation/HIL/estimate client against
 Hoppino), and `recording` (synchronous/queued USB recording, real downloader and corruption).
-The old hand-wired HIL-to-recorder replay was removed; its raw sensor, pressure and orientation
-checks now run through the actual recording/download path. Low-level power-cut models stay
+Raw sensor, pressure and orientation recording checks run through the actual recording/download
+path. Low-level power-cut models stay
 local to their scenarios because their different failure rules are intentional.
 
 C++ sources compile once per changed source/header/compiler/flags, shared across executables.
@@ -126,23 +125,6 @@ transport identity, recent-reply age and background heartbeat state; Ctrl+C clos
 The [client lifecycle/API](../technical/USB.md#connecting-from-a-pc) is shared by
 the normal replay/download runners and the desktop app.
 
-## PlatformIO test evaluation
-
-The ten current C++ suites were also run with `pio test` in an ignored, PC-only native
-prototype. All passed; an intentional failing executable correctly failed the run. Keeping
-the current `assert` tests required a small
-[custom runner](https://docs.platformio.org/en/stable/advanced/unit-testing/frameworks/custom/runner.html)
-and [one test directory per suite](https://docs.platformio.org/en/stable/advanced/unit-testing/structure/hierarchy.html).
-The prototype produced JUnit reports, but Python/client integrations still need their own
-execution and compiled PC fixtures.
-
-For this project, retain the single Python entry point above: measured cached C++ execution
-was 1.17 seconds here versus 10.43 seconds through the native PlatformIO prototype. The
-prototype remains under `.pio/pio_compact_eval`; no firmware environment or build flag was
-added/changed. The dated [validation record](VALIDATION.md) contains comparable timings and
-their limits. Revisit PlatformIO if target-side framework tests or its reporting become a
-requirement.
-
 ## Coverage
 
 | Area | Principal checks |
@@ -170,7 +152,7 @@ metadata. [Validation](VALIDATION.md) records observed results and their limits.
 ## Manual firmware modes
 
 Choose exactly one `build_flags` line in `platformio.ini`, build/upload, then open Serial
-Monitor at 115200. Restore `MAIN` afterward. Diagnostics hold outputs inactive except for
+Monitor at 115200; set it back to `MAIN` and upload when finished. Diagnostics hold outputs inactive except for
 the explicit physical `F` command in `SMOKE_TEST`; RAM
 backup/restore is **not power-loss-safe**. Prefer PC tests while retained flights occupy the
 device. On restore failure, do not reboot: repeat mutation tests are blocked to preserve the RAM
@@ -186,6 +168,13 @@ backup.
 | FLASH_TEST | ID sweep on connection; `r` repeats; `w` starts sector test; `c` sweeps SPI clocks 4-75 MHz (read-only region CRC with 0x03/0x0B, one page programmed per clock in the backed-up test sector, then restored); exact `ERASE ALL` erases the whole device | `w` backs up/restores `0xFFF000..0xFFFFFF`; `ERASE ALL` destroys and verifies all 16 MiB, including settings and flights; `FULL FLASH ERASE VERIFIED` |
 | FLASH_DIRECTORY_TEST | `d` | Backs up both directory banks `0x010000..0x02FFFF` (128 KiB); `DIRECTORY TEST PASSED` |
 | CONFIG_STORE_TEST | `c` | Backs up the device journal `0x000000..0x00FFFF` (64 KiB: rules, settings, calibration); `CONFIGURATION STORE TEST PASSED` |
+
+`-D IMU_IDENTITY_TEST` is not an entry point: it is added to `MAIN` (the commented line under
+`build_flags` in `platformio.ini`) for bench builds only, never for flight. It enables `imu identity`
+and `nav gyro start`, which `tools/replay/bench_tilt_usb.py --gyro` needs for the gyro drift check;
+see [gyroscope and reference at arming](../technical/NAVIGATION.md#gyroscope-and-reference-at-arming).
+`tools/replay/bench_arming_usb.py` arms on the bench with the real sensors (USB load, optional
+recording) and runs on a normal `MAIN` build.
 
 `SMOKE_TEST` preserves the board-level check from remote commit `e65ce64`, adapted to current
 drivers and selected in the existing PlatformIO environment. Flash identification accepts the
@@ -246,7 +235,7 @@ settings before deciding whether to inspect shared SPI/power, chip select or ind
 The NVM check follows the [Bosch driver](https://github.com/boschsensortec/BMP5_SensorAPI/blob/master/bmp5.c).
 
 FLASH_TEST reads eight raw JEDEC bytes three times for modes 0/3 at 100 kHz, 500 kHz, 1 MHz and
-board 4 MHz (24 hardware reads), plus three test-only software SPI mode-0 reads near 50 kHz.
+the board clock, 18.75 MHz (24 hardware reads), plus three test-only software SPI mode-0 reads near 50 kHz.
 Sensor selects and outputs stay inactive. Identification uses wake/JEDEC/SR1/legacy-ID only,
 with no write-enable, program, erase, status-write or reset. Expected JEDEC is EF4018/EF7018;
 legacy EF17 is a different command's ID. Matching IDs prove communication/identity, not cell
@@ -293,9 +282,9 @@ in doubt, match the MAC reported by `at AT+LADDR` to the paired device.
 | Names | `Perpetual` / `Perpetual_BLE`, or `Perpetual-<suffix>` after a rename | MAIN setup, app **Settings** |
 | Pairing | No password (`TYPE0`; PIN `1234` if Windows asks) | Factory default |
 
-A factory module answers at 9600: MAIN sets it up once (names, `BTMODE1`, `ENLOG1`, 230400),
-restarts it and checks it like any other. A module left at any other baud rate does not answer MAIN;
-recover it with the [module diagnostic](#module-diagnostic-bluetooth_name_test).
+A factory module is set up by MAIN on its first boot ([USB/Bluetooth](../technical/USB.md#bluetooth-module)).
+A module left at any other baud rate does not answer MAIN; recover it with the
+[module diagnostic](#module-diagnostic-bluetooth_name_test).
 
 ### By symptom
 
@@ -336,8 +325,7 @@ on USB, read `bluetooth status`:
 | `uart_rx_overflows` rising | The MCU's UART buffer: a firmware problem, not the radio |
 | `mtu` not `1` | The module is not at `MTU1`: restart the board with no radio link |
 
-`MTU1` and up-to-date PC Bluetooth drivers fixed this on every PC tested in December 2026. MTU0
-is faster but lost replies on several PC adapters.
+Why `MTU1`: see [USB/Bluetooth](../technical/USB.md#bluetooth-module).
 
 #### The module does not answer MAIN
 
@@ -363,10 +351,9 @@ second runs the onboard simulation over Bluetooth. Both are manual hardware chec
 
 ### Diagnostic firmware
 
-Two diagnostic builds talk to the module directly. Neither initializes sensors, storage or the
-flight runtime; pyro, enable and servo pins stay low. To use one, change `build_flags = -D MAIN`
-in `platformio.ini` to the diagnostic flag, upload, and set it back to `MAIN` and upload when
-finished.
+Two diagnostic builds talk to the module directly (select them as in
+[Manual firmware modes](#manual-firmware-modes)). Neither initializes sensors, storage or the
+flight runtime; pyro, enable and servo pins stay low.
 
 #### Module diagnostic (`BLUETOOTH_NAME_TEST`)
 

@@ -164,15 +164,14 @@ python tools/replay/replay_hoppino_usb.py --port COMx
 
 ```text
 replay begin
-replay sample <t_ms> <legacy_state> <altitude_m> <vertical_velocity_mps>
+replay sample <t_ms> <phase> <altitude_m> <vertical_velocity_mps>
 replay status
 replay stop
 ```
 
 This does not run Kalman/detection or write flight logs. It publishes supplied estimates to
-rules using the board's applied plan, not the PC runner's fixture. Legacy states map 0->PAD,
-1->BOOST, 2->COAST, 3/4->DESCENT, 5->LANDED; never cast the old enum to the current numeric
-phase. Each accepted row publishes fresh estimates, nan/inf marks invalid inputs, and gaps over
+rules using the board's applied plan, not the PC runner's fixture. `phase` is the flight phase
+number (0 PAD … 7 ABORT), the same as the `state` column of the dataset and of flight logs. Each accepted row publishes fresh estimates, nan/inf marks invalid inputs, and gaps over
 100 ms reset relevant untriggered confirmations. The one-rule USB example starts Pyro 1 near
 12551 ms; sensor HIL computes DESCENT near 12553 ms. Different plans naturally differ.
 

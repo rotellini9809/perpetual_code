@@ -1,8 +1,7 @@
 # Perpetual app guide
 
-This guide walks you through the Perpetual desktop app, from setting up a new board to reading
-back a flight. Follow the [workflow](#preparing-a-flight-step-by-step) in order the first time; later
-you can jump straight to the step you need.
+Follow the [steps](#preparing-a-flight-step-by-step) in order the first time; later jump to the
+step you need.
 
 > [!NOTE]
 > **Before you start**: the board must be running the Perpetual firmware and the app must be
@@ -273,8 +272,9 @@ The **Dashboard** collects everything the board needs before it can be armed.
    </p>
 
 2. **Pyro check**: with the igniters connected, press **Check pyro continuity**. Each pyro channel
-   used by your rules must report continuity. The result stays on screen for 10 minutes and is
-   cleared when the board returns to disarmed, so check again after a flight or a cancelled arm.
+   used by your rules must report continuity. The result is a snapshot: it is cleared after 10
+   minutes, when the board sleeps or disarms (also after a simulation) and when the configuration
+   changes, so check right before arming.
    While armed the card shows *verified by the board at arming*: the board measures continuity
    itself when it accepts the arm and again before flight, whatever the card shows.
 3. **Servo preparation**: tick the servos used by your rules and press **Prepare selected**. They
@@ -293,8 +293,8 @@ The board's RGB LED shows the flight phase, so you can check it without the app:
 | Blue | Disarmed |
 | Pulsing blue | Measuring the gyroscope after ARM: keep still |
 | Amber | PAD, armed and waiting for launch |
-| Red | BOOST |
-| Magenta | COAST |
+| Red | BOOST (either stage) or ABORT |
+| Magenta | COAST (either stage) |
 | Cyan | DESCENT |
 | Green | LANDED |
 | Slow rainbow | Power saving |
@@ -308,8 +308,8 @@ The board's RGB LED shows the flight phase, so you can check it without the app:
    opens them again later, even without the board.
 
 Flights stay on the board until the memory is formatted or a newer flight needs their space: the
-board keeps up to 32 flights and overwrites the oldest first. Download a flight soon after it
-flies.
+board keeps up to 32 flights and overwrites the oldest first. Each flight records about 16 minutes
+from launch; a flight that long fills the whole memory. Download a flight soon after it flies.
 
 ## Other tools
 
@@ -336,14 +336,12 @@ Download any flight you want to keep **before** formatting.
 
 - **Nothing is saved automatically.** Rules are saved by **Apply**, settings by their own buttons.
   If you close the app with unapplied rules or unsaved settings, it asks for confirmation.
-- **Recording time.** Each flight records about **16 minutes** from launch at full rate. A longer
-  flight still runs its phases and rules to the end, but the data after those 16 minutes is not
-  saved. A flight that long uses the whole memory and overwrites all older flights.
 - **Power saving.** After five minutes without activity the board puts its sensors and memory to
   sleep, even while connected; the Dashboard shows **POWER SAVE ACTIVE**. Any operation wakes it up.
 - **One controller at a time.** If the board is connected over USB and Bluetooth at the same time,
   only the link that started an operation can control it until the operation ends.
-- **Several boards.** If more than one board is found, the app asks which one to use.
+- **Several boards.** If more than one board is found, the app asks which one to use, unless one
+  is the board you used last.
 
 ## Troubleshooting
 
@@ -358,5 +356,3 @@ Download any flight you want to keep **before** formatting.
 | A servo shows "To configure" | Set its positions in **Configuration → Channels** ([step 4](#step-4--set-the-servo-positions)) |
 | The IMU calibration asks for verification | Run **Verify calibration** ([step 2](#step-2--calibrate-the-imu)) |
 | Start simulation is disabled | The reason is shown below the buttons: usually an unapplied draft, or no valid configuration on the board |
-| Bluetooth drops after renaming | Expected: the module restarts and the app reconnects by itself |
-| A capture keeps restarting during calibration | Put the board on a stable surface and don't touch it until the bar fills |
