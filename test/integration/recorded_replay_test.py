@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'test/fixtures'))
 sys.path.insert(0, str(ROOT / 'tools'))
-from client_fixture import ProcessLink, load_tool
+from client_fixture import command_device, load_tool
 from device_client import Client
 
 def check_navigation_replay():
@@ -83,15 +83,8 @@ def check_sensor_hil_usb(navigation_reference):
         folder = Path(directory)
         prepared = module.prepare(module.navigation_replay.DEFAULT_INPUT)
         output = folder / 'hil.csv'
-        process = subprocess.Popen([str(ROOT / '.pio/tests/bin/command_device.exe')],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                final = module.run(module.transport.Client(ProcessLink(process)), prepared, output)
-        finally:
-            process.stdin.close()
-            process.wait(timeout=10)
-            process.stdout.close()
+        with command_device() as (process, link), contextlib.redirect_stdout(io.StringIO()):
+            final = module.run(module.transport.Client(link), prepared, output)
         assert process.returncode == 0 and final['samples'] == 6600
         reference = navigation_reference
         with output.open(newline='') as source:
@@ -126,15 +119,8 @@ def check_replay_hoppino_usb():
                 pass
         samples = module.load_samples(module.DEFAULT_INPUT)
         output = folder / 'usb_events.csv'
-        process = subprocess.Popen([str(ROOT / '.pio/tests/bin/command_device.exe')],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                module.run(Client(ProcessLink(process)), samples, output)
-        finally:
-            process.stdin.close()
-            process.wait(timeout=10)
-            process.stdout.close()
+        with command_device() as (process, link), contextlib.redirect_stdout(io.StringIO()):
+            module.run(Client(link), samples, output)
         assert process.returncode == 0
         reference = folder / 'reference.csv'
         subprocess.run([str(ROOT / '.pio/tests/bin/hoppino_replay.exe'), str(module.DEFAULT_INPUT), str(reference)],

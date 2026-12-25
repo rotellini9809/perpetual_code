@@ -7,13 +7,12 @@ import io
 import json
 import math
 from pathlib import Path
-import subprocess
 import tempfile
 
 import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'test/fixtures'))
-from client_fixture import ProcessLink, load_tool
+from client_fixture import command_device, load_tool
 
 def pad_history(times):
     """Indices kept by the firmware pre-launch history (storage/PadHistory.h)."""
@@ -79,13 +78,8 @@ def check_recording_usb():
     def check(queued):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            arguments = [str(ROOT / '.pio/tests/bin/command_device.exe')]
-            if queued:
-                arguments.append('--queued')
-            process = subprocess.Popen(arguments,
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            try:
-                client = CheckingClient(replay.transport.Client(ProcessLink(process)), queued)
+            with command_device(*(['--queued'] if queued else [])) as (process, link):
+                client = CheckingClient(replay.transport.Client(link), queued)
                 client.request('flights init')
                 client.request('config begin')
                 waits=[(10,'pyro',1,75),(10,'servo',1,200),(20,'pyro',2,325)]
@@ -276,10 +270,6 @@ def check_recording_usb():
                 replay.wait_for_recording(client,client.request('hil stop'))
                 assert started['recording_sequence']==str(int(latest)+1)
                 assert client.request('flights list 0')['sequence']==started['recording_sequence']
-            finally:
-                process.stdin.close()
-                process.wait(timeout=10)
-                process.stdout.close()
             assert process.returncode == 0
 
     for queued in (False, True):

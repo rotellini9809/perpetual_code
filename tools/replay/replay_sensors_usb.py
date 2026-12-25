@@ -1,7 +1,6 @@
 """HIL sensor source -> shared processing pipeline -> virtual outputs on RP2350."""
 import argparse
 import csv
-import importlib.util
 import json
 import math
 from pathlib import Path
@@ -11,18 +10,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def sibling(name):
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import device_client as transport
-navigation_replay = sibling('replay_navigation')
+import replay_navigation as navigation_replay
 
 
 def compact_float(value):

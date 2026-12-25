@@ -13,7 +13,7 @@ Estimate replay intentionally bypasses navigation and remains an independent rul
 
 | Tool | Runs where | Injected data | What it verifies |
 |---|---|---|---|
-| `run_hoppino_replay.ps1` | PC | Recorded estimates/phase with its own fixture plan | Independent rule/event reference |
+| `hoppino_replay.exe` | PC | Recorded estimates/phase with its own fixture plan | Independent rule/event reference |
 | `replay_navigation.py` | PC | Recorded BODY IMU/pressure | Navigation reference; stored estimates are comparison-only |
 | `replay_hoppino_usb.py` | Board via USB | Recorded estimates/phase, board's applied plan | Rule/protocol path without sensors/navigation |
 | `replay_sensors_usb.py` | Board via USB | BODY IMU/pressure, board's applied plan | Shared navigation/rules; optional recording |
@@ -45,13 +45,13 @@ Bluetooth test. See [shared transport ownership](../technical/USB.md#ownership).
 ## PC references
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/replay/run_hoppino_replay.ps1
+python tools/run_tests.py --suite replay   # builds .pio/tests/bin/hoppino_replay.exe
+.pio/tests/bin/hoppino_replay.exe <input.csv> <output.csv>
 python tools/replay/replay_navigation.py
 ```
 
-The PowerShell runner compiles the real validator/rule engine, using apogee -> Pyro 1
-immediately and Servo 1 after 250 ms, plus descent below 30 m confirmed 100 ms -> Pyro 2.
-Optional `-InputCsv`/`-OutputCsv` select files. It replays recorded estimates, not sensor
+`hoppino_replay.exe` is the real validator/rule engine with a fixed plan: apogee -> Pyro 1 and
+Servo 1 together; DESCENT below 30 m -> Pyro 2 after a 100 ms rule delay. It replays recorded estimates, not sensor
 physics, and does not change trajectory after output commands. The navigation runner computes
 from IMU/pressure/timestamps; recorded estimates,
 Euler angles and state cannot influence calculations. See [Validation](VALIDATION.md#navigation-reference)
@@ -125,8 +125,7 @@ regardless of this simulation setting, and requires explicit servo preparation. 
 simulation reuses valid preparation. Idle preparation does not block HIL/estimate replay.
 
 The board reads the official Hoppino sensor log from a const table in program flash, one
-sample at a time without a RAM dataset copy or external recording-flash allocation. The
-previous synthetic profile is replaced, with no profile selector. There are 6600 readings over
+sample at a time without a RAM dataset copy or external recording-flash allocation. There are 6600 readings over
 32.995 s; timestamps are microseconds normalized to the first row. Real recorded gyro/acceleration,
 temperature, pressure and missing values are retained. Pressure is converted once to Pa;
 stored estimates, Euler angles, magnetometer and phase never enter the table. Reference altitude
@@ -210,7 +209,7 @@ first, last and oldest retained test flights. **Every flight on the board is los
 
 One run owns the plan/navigation; competing runs and configuration mutations are BUSY.
 Inspection remains available. No new rule triggers after LANDED; previously scheduled starts may
-run during the 15-second development window. EOF/stop cancels the rest without inventing
+run during the 15-second landing window. EOF/stop cancels the rest without inventing
 samples. Starts occur at the first evaluation at/after their deadline, not an interpolated or
 rule-trigger timestamp.
 

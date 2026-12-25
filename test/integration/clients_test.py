@@ -1,5 +1,4 @@
 """Clients regression scenarios; run through tools/run_tests.py."""
-import importlib.util
 import json
 from pathlib import Path
 import contextlib
@@ -10,14 +9,12 @@ import threading
 import time
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[2] / 'tools'), str(Path(__file__).resolve().parents[2] / 'test/fixtures')]
+from client_fixture import load_tool, raises
 from device_client import Client, CommandError, ConnectionLost, DeviceConnection, ProtocolError, ReplyTimeout
 
 def check_replay_pacing():
-    ROOT = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location('pacing_replay', ROOT / 'tools/replay/replay_sensors_usb.py')
-    replay = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(replay)
+    replay = load_tool('tools/replay/replay_sensors_usb.py')
 
 
     class Clock:
@@ -49,8 +46,8 @@ def check_replay_pacing():
 
 
     class BufferedLink:
-        def __init__(self, extra=b'', size=0):
-            self.data, self.extra, self.size, self.reads = b'', extra, size, 0
+        def __init__(self, size=0):
+            self.data, self.size, self.reads = b'', size, 0
 
         @property
         def in_waiting(self):
@@ -58,7 +55,7 @@ def check_replay_pacing():
 
         def write(self, wire):
             identity = int(wire.split()[0][1:])
-            self.data = json.dumps(dict(id=identity, type='reply', command='ping', ok=True, message='x'*self.size)).encode()+b'\n'+self.extra
+            self.data = json.dumps(dict(id=identity, type='reply', command='ping', ok=True, message='x'*self.size)).encode()+b'\n'
             return len(wire)
 
         def read(self, count):
@@ -67,14 +64,8 @@ def check_replay_pacing():
             return result
 
 
-    link = BufferedLink(size=500)
+    link = BufferedLink(size=500)  # Framing errors are covered in check_shared_connection.
     assert replay.transport.Client(link).request('ping')['ok'] and link.reads == 1
-    for link in (BufferedLink(extra=b'{}\n'), BufferedLink(size=1100)):
-        try:
-            replay.transport.Client(link).request('ping')
-            raise AssertionError('Invalid framing was accepted')
-        except RuntimeError:
-            pass
 
 
     class FlowControl:
@@ -121,10 +112,7 @@ def check_replay_pacing():
     print('Replay pacing tests passed: absolute deadlines, lateness, bulk USB replies, framing and queue flow control.')
 
 def check_simulation_client():
-    ROOT = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location('standalone_client', ROOT/'tools/replay/run_simulation_usb.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_tool('tools/replay/run_simulation_usb.py')
 
     class Client:
         def __init__(self, missed=0, stuck=False, closing=0, corrupt=0):
@@ -195,10 +183,7 @@ def check_simulation_client():
     print('Standalone client passed: control-only commands, report validation, missed deadlines, timeout stop and exclusive files.')
 
 def check_bluetooth_client():
-    ROOT = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location('bt_client', ROOT / 'tools/run_bluetooth_test.py')
-    client = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(client)
+    client = load_tool('tools/run_bluetooth_test.py')
 
 
     class Port:
@@ -318,56 +303,49 @@ def check_shared_connection():
             assert time.monotonic()<until, 'Worker did not reach the expected state'
             time.sleep(.002)
 
-    def fails(error_type, operation):
-        try:
-            operation()
-        except error_type as error:
-            return error
-        raise AssertionError(f'Expected {error_type.__name__}')
-
     port=Port(fragment=1); client=Client(port)
     assert client.request('ping')['message']=='PONG' and port.identities==[1]
     for bad in ('', ' ', '@1 ping', 'ping\nconfig apply', 'ping\r', 'ping\0', 'n\xe8', 'x'*118):
-        fails(ValueError,lambda:client.request(bad))
+        raises(ValueError,lambda:client.request(bad))
     for timeout in (0,-1,float('nan'),float('inf'),True):
-        fails(ValueError,lambda:client.request('ping',timeout))
+        raises(ValueError,lambda:client.request('ping',timeout))
     assert port.identities==[1]
     client.request_id=0xFFFFFFFF
-    fails(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1]
+    raises(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1]
 
     def reject(command,identity,response):
         return dict(id=identity,type='error',command='config',ok=False,code='CONTROL_BUSY',owner='usb') if command=='config begin' else response
     port=Port(reject); client=Client(port)
-    error=fails(CommandError,lambda:client.request('config begin'))
+    error=raises(CommandError,lambda:client.request('config begin'))
     assert error.code=='CONTROL_BUSY' and error.response['owner']=='usb'
     assert client.request('ping')['message']=='PONG' and client.last_reply is not None
 
     for raw in (b'[]\n', b'{bad}\n', b'{"id":1,"ok":NaN}\n', b'x'*1025+b'\n', b'{}\n{}\n'):
         port=Port(lambda *_, raw=raw:raw); client=Client(port)
-        fails(ProtocolError,lambda:client.request('ping'))
-        fails(ConnectionLost,lambda:client.request('ping')); assert port.commands==['ping']
+        raises(ProtocolError,lambda:client.request('ping'))
+        raises(ConnectionLost,lambda:client.request('ping')); assert port.commands==['ping']
     for patch_values in ({'id':True},{'id':1.0},{'id':2},{'type':'event'},{'ok':1},{'command':'info'},
                          {'ok':False,'type':'error','code':''},{'ok':False,'type':'error','code':'ID_CONFLICT'},
                          {'ok':False,'type':'error','code':'STALE_REQUEST'}):
         port=Port(lambda command,identity,response:dict(response,**patch_values)); client=Client(port)
-        fails(ProtocolError,lambda:client.request('ping'))
+        raises(ProtocolError,lambda:client.request('ping'))
         assert port.commands==['ping']
     port=Port(lambda *_:None); client=Client(port)
-    error=fails(ReplyTimeout,lambda:client.request('config show',.02))
+    error=raises(ReplyTimeout,lambda:client.request('config show',.02))
     assert error.command=='config show' and error.resendable # The app reads these, never the text.
     assert 'after 3 attempts' in str(error) and 'USB' in str(error) and 'not resent' not in str(error)
-    fails(ConnectionLost,lambda:client.request('status'))
+    raises(ConnectionLost,lambda:client.request('status'))
     # Each resend repeats the same ID after a bare LF; nothing else is sent.
     assert port.commands==['config show']*3 and port.identities==[1,1,1] and port.flushes==2
     port=Port(lambda *_:None); client=Client(port,retries=0)
-    fails(TimeoutError,lambda:client.request('status',.02)); assert port.commands==['status'] and not port.flushes
+    raises(TimeoutError,lambda:client.request('status',.02)); assert port.commands==['status'] and not port.flushes
     # A command that changes the board is never resent: after a radio reconnect the board's ID
     # cache is empty and the copy would execute again.
     for command in ('config apply','config begin','arm','disarm','servo arm','servo preview 1 1500','sim start',
                     'config orientation +Z','config machine bistage','flights format','flights recover',
                     'flights timing reset','imu begin','bluetooth name X','sleep','pyro 1 off'):
         port=Port(lambda *_:None); client=Client(port)
-        error=fails(ReplyTimeout,lambda:client.request(command,.02))
+        error=raises(ReplyTimeout,lambda:client.request(command,.02))
         assert port.commands==[command] and not port.flushes and 'not resent' in str(error), command
         assert error.command==command and not error.resendable, command
     from device_client import read_only
@@ -375,8 +353,8 @@ def check_shared_connection():
                     'surface show 2','servo show 3','config orientation','imu status','pyro continuity'):
         assert read_only(command), command
     port=Port(lambda *_:None); client=Client(port) # Per-request override, as in the connection handshake.
-    for bad in (-1,1.0,True): fails(ValueError,lambda:client.request('info',.02,retries=bad))
-    error=fails(TimeoutError,lambda:client.request('info',.02,retries=0))
+    for bad in (-1,1.0,True): raises(ValueError,lambda:client.request('info',.02,retries=bad))
+    error=raises(TimeoutError,lambda:client.request('info',.02,retries=0))
     assert 'after 1 attempt;' in str(error) and port.commands==['info'] and not port.flushes
 
     def board_cache(lose):
@@ -436,10 +414,10 @@ def check_shared_connection():
     assert client.request('ping')['message']=='PONG'
     # After a clean reply, unexpected data is a protocol error again.
     port.handler=lambda command,identity,response:json.dumps(response).encode()+b'\n{}\n'
-    fails(ProtocolError,lambda:client.request('ping'))
+    raises(ProtocolError,lambda:client.request('ping'))
     # An old ID that was never resent is still rejected.
     port=Port(lambda command,identity,response:dict(response,id=identity-1) if identity==2 else response); client=Client(port)
-    assert client.request('ping')['ok']; fails(ProtocolError,lambda:client.request('ping'))
+    assert client.request('ping')['ok']; raises(ProtocolError,lambda:client.request('ping'))
 
     # ID_CONFLICT after a resend: the board executed a damaged copy, so stop instead of guessing.
     def damaged(command,identity,response):
@@ -447,19 +425,19 @@ def check_shared_connection():
         if damaged.calls==1: return None
         return dict(id=identity,type='error',command=command.split()[0],ok=False,code='ID_CONFLICT')
     port=Port(damaged); client=Client(port)
-    fails(ProtocolError,lambda:client.request('config show',.05))
-    fails(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1,1]
+    raises(ProtocolError,lambda:client.request('config show',.05))
+    raises(ConnectionLost,lambda:client.request('ping')); assert port.identities==[1,1]
     port=Port(); port.fail_write=True; client=Client(port)
-    fails(OSError,lambda:client.request('ping'))
-    fails(ConnectionLost,lambda:client.request('ping'))
+    raises(OSError,lambda:client.request('ping'))
+    raises(ConnectionLost,lambda:client.request('ping'))
     port=Port(); original=port.write
     port.write=lambda data:original(data)-1
-    client=Client(port); fails(ConnectionLost,lambda:client.request('ping'))
-    fails(ConnectionLost,lambda:client.request('ping')); assert len(port.commands)==1
+    client=Client(port); raises(ConnectionLost,lambda:client.request('ping'))
+    raises(ConnectionLost,lambda:client.request('ping')); assert len(port.commands)==1
 
     # A reply arriving after its deadline is not accepted as success.
     ticks=iter((0,0,.2)); port=Port(); client=Client(port,clock=lambda:next(ticks),retries=0)
-    fails(TimeoutError,lambda:client.request('ping',.1))
+    raises(TimeoutError,lambda:client.request('ping',.1))
 
     ports=[]
     def open_port(_):
@@ -476,7 +454,7 @@ def check_shared_connection():
         wait_for(lambda:'slow' in port.commands)
         callback_done=threading.Event()
         def callback(_):
-            fails(RuntimeError,lambda:connection.request('ping'))
+            raises(RuntimeError,lambda:connection.request('ping'))
             callback_done.set()
         first.add_done_callback(callback)
         cancelled=connection.submit('cancelled'); assert cancelled.cancel()
@@ -488,7 +466,7 @@ def check_shared_connection():
         assert callback_done.wait(1)
         assert port.commands[:4]==['info','control status','slow','status']
         port.handler=reject
-        fails(CommandError,lambda:connection.request('config begin'))
+        raises(CommandError,lambda:connection.request('config begin'))
         assert connection.snapshot()['state']=='connected'
         assert connection.request('ping')['message']=='PONG'
         wait_for(lambda:port.commands.count('ping')>=2)
@@ -502,11 +480,11 @@ def check_shared_connection():
     connection=DeviceConnection('USB_TEST',opener=lambda _:port,settle=0)
     connection.connect().result(1)
     lost=connection.submit('sim status',timeout=.02); queued=connection.submit('never_sent')
-    fails(TimeoutError,lambda:lost.result(1)); fails(ConnectionLost,lambda:queued.result(1))
+    raises(TimeoutError,lambda:lost.result(1)); raises(ConnectionLost,lambda:queued.result(1))
     wait_for(lambda:port.closed)
     assert connection.snapshot()['state']=='unresponsive' and port.commands==['info','control status']+['sim status']*3
     assert connection.snapshot()['lost_reply']==dict(command='sim status',resendable=True)
-    fails(ConnectionLost,lambda:connection.submit('ping'))
+    raises(ConnectionLost,lambda:connection.submit('ping'))
     connection.disconnect()
 
     # A full queue is bounded; disconnect completes all queued Futures without sending them.
@@ -514,16 +492,16 @@ def check_shared_connection():
     connection.connect().result(1); port.gate=threading.Event()
     running=connection.submit('blocked'); wait_for(lambda:'blocked' in port.commands)
     queued=[connection.submit('queued') for _ in range(32)]
-    fails(RuntimeError,lambda:connection.submit('overflow'))
+    raises(RuntimeError,lambda:connection.submit('overflow'))
     closing=connection.disconnect(wait=False); closing.result(1)
-    fails(ConnectionLost,lambda:running.result(1))
-    for future in queued: fails(ConnectionLost,lambda:future.result(1))
+    raises(ConnectionLost,lambda:running.result(1))
+    for future in queued: raises(ConnectionLost,lambda:future.result(1))
     assert port.commands==['info','control status','blocked'] and port.closed
 
     for key,value in (('device','Other'),('protocol_version',1),('protocol_version',True)):
         port=Port(lambda command,identity,response:dict(response,**{key:value}) if command=='info' else response)
         connection=DeviceConnection('OTHER',opener=lambda _:port,settle=0)
-        fails(ProtocolError,lambda:connection.connect().result(1)); wait_for(lambda:port.closed)
+        raises(ProtocolError,lambda:connection.connect().result(1)); wait_for(lambda:port.closed)
         assert connection.snapshot()['state']=='error' and port.commands==['info']
         connection.disconnect()
     port=Port(lambda command,identity,response:dict(response,message='wrong') if command=='ping' else response)
@@ -537,11 +515,11 @@ def check_shared_connection():
     def delayed_open(_): gate.wait(1); return port
     connection=DeviceConnection('SPP_TEST',opener=delayed_open,settle=0)
     connecting=connection.connect(); closing=connection.disconnect(wait=False)
-    gate.set(); closing.result(1); fails(ConnectionLost,lambda:connecting.result(1))
+    gate.set(); closing.result(1); raises(ConnectionLost,lambda:connecting.result(1))
     assert port.closed and not port.commands
     def denied(_): raise OSError('Port busy')
     connection=DeviceConnection('BUSY',opener=denied,settle=0)
-    fails(OSError,lambda:connection.connect().result(1))
+    raises(OSError,lambda:connection.connect().result(1))
     wait_for(lambda:connection.snapshot()['state']=='error')
     connection.disconnect()
     print('Shared connection passed: strict protocol, no retry/reuse after failure, handshake, FIFO/cancellation, idle heartbeat, long operations, reconnect and queued shutdown.')
