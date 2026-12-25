@@ -1,8 +1,7 @@
 """Recompute navigation from recorded BODY IMU/pressure, not recorded estimates.
 
 Accepts the Hoppino dataset (t_us, BODY IMU, pressure in hPa) or a downloaded v4 flight CSV
-(t_us, calibrated BODY accel/gyro, pressure only on fresh-barometer rows); older t_ms CSVs also
-work."""
+(t_us, calibrated BODY accel/gyro, pressure only on fresh-barometer rows)."""
 import argparse
 import csv
 import io
@@ -25,8 +24,7 @@ def load_sensor_samples(input_path, pressure_unit='hpa'):
     with Path(input_path).open(newline='', encoding='utf-8-sig') as source:
         reader = csv.DictReader(source)
         names = reader.fieldnames or []
-        clock = 't_us' if 't_us' in names else 't_ms'
-        required = {clock, 'accelX', 'accelY', 'accelZ', 'gyroX', 'gyroY', 'gyroZ', 'pressure'}
+        required = {'t_us', 'accelX', 'accelY', 'accelZ', 'gyroX', 'gyroY', 'gyroZ', 'pressure'}
         if len(names) != len(set(names)) or not required <= set(names):
             raise ValueError('Missing/duplicate sensor columns')
         rows = list(reader)
@@ -36,9 +34,9 @@ def load_sensor_samples(input_path, pressure_unit='hpa'):
     for index, row in enumerate(rows, 2):
         if None in row or any(value is None for value in row.values()):
             raise ValueError(f'CSV line {index}: wrong column count')
-        if not row[clock].isascii() or not row[clock].isdigit():
+        if not row['t_us'].isascii() or not row['t_us'].isdigit():
             raise ValueError(f'CSV line {index}: invalid timestamp')
-        stamp = int(row[clock]) * (1 if clock == 't_us' else 1000)  # Microseconds.
+        stamp = int(row['t_us'])
         if samples and stamp <= samples[-1][0]:
             raise ValueError('Timestamps must strictly increase')
         # Empty v4 cells: no fresh barometer reading (or an invalid IMU sample).
@@ -77,7 +75,7 @@ def replay(input_path, output_path, pressure_unit='hpa', compiler=None):
         writer = csv.DictWriter(destination, fieldnames=fields)
         writer.writeheader()
         for new, old in zip(computed, rows):
-            new.update(source_t_us=old['t_us'] if 't_us' in old else str(int(old['t_ms']) * 1000), recorded_z_est=old.get('z_est', ''),
+            new.update(source_t_us=old['t_us'], recorded_z_est=old.get('z_est', ''),
                        recorded_vz_est=old.get('vz_est', ''), recorded_legacy_state=old.get('state', ''))
             writer.writerow(new)
     labels = {0: 'PAD', 1: 'BOOST', 2: 'COAST', 3: 'DESCENT', 4: 'LANDED'}

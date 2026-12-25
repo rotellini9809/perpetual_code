@@ -2,25 +2,9 @@
 from pathlib import Path
 import csv
 import json
-import re
 import math
 
 PHASES = ['PAD', 'BOOST', 'COAST', 'DESCENT', 'LANDED', 'BOOST 2', 'COAST 2', 'ABORT']
-
-
-# Flights downloaded before v0.1.1 name the control surfaces "airbrakes".
-LEGACY_COLUMN=re.compile(r'^airbrake_')
-
-
-def legacy_metadata(metadata):
-    """Rename the pre-v0.1.1 airbrake keys of a flight's JSON to the control surface names."""
-    configuration=metadata.get('configuration'); calibration=metadata.get('calibration')
-    if isinstance(configuration,dict) and 'airbrakes' in configuration and 'surfaces' not in configuration:
-        configuration['surfaces']=configuration.pop('airbrakes')
-    if isinstance(calibration,dict):
-        for old,new in (('airbrakes_enabled','surfaces_enabled'),('airbrake_law_version','surface_law_version')):
-            if old in calibration and new not in calibration: calibration[new]=calibration.pop(old)
-    return metadata
 
 
 def phase_name(value,bistage=False): return (PHASES[value]+' 1' if bistage and value in (1,2) else PHASES[value]) if type(value) is int and 0<=value<len(PHASES) else '—'
@@ -40,7 +24,6 @@ def load_flight(path):
         return value if math.isfinite(value) else None
     with path.open(newline='',encoding='utf-8-sig') as source:
         reader = csv.DictReader(source)
-        reader.fieldnames = [LEGACY_COLUMN.sub('surface_',name) for name in reader.fieldnames or []] # Files saved before v0.1.1.
         if not {'t_us','z_est','vz_est'} <= set(reader.fieldnames or []): raise ValueError('Incompatible CSV: t_us, z_est and vz_est are required (flight log v4)')
         previous = -1
         for row in reader:
@@ -69,7 +52,7 @@ def load_flight(path):
     valid=[r for r in rows if r[1] is not None and r[2] is not None]
     if not valid: raise ValueError('No valid samples in the CSV')
     metadata = {}
-    if path.with_suffix('.json').exists(): metadata=legacy_metadata(json.loads(path.with_suffix('.json').read_text(encoding='utf-8')))
+    if path.with_suffix('.json').exists(): metadata=json.loads(path.with_suffix('.json').read_text(encoding='utf-8'))
     if (metadata.get('calibration') or {}).get('bistage'):
         phases=[(stamp,{'BOOST':'BOOST 1','COAST':'COAST 1'}.get(name,name)) for stamp,name in phases]
     step = max(1,math.ceil(len(rows)/1200))

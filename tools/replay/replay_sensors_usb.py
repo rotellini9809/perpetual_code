@@ -216,7 +216,7 @@ def run(client, prepared, output, record_bytes=0, measure_timing=False, realtime
                     print(f'{stamp} ms: VIRTUAL {kind} {channel}')
                 invalid += not response['imu_valid']
                 result = {key: response[key] for key in fields[:1] + fields[2:10]}
-                result.update(source_t_us=old['t_us'] if 't_us' in old else str(int(old['t_ms']) * 1000), triggered=json.dumps(response['triggered']),
+                result.update(source_t_us=old['t_us'], triggered=json.dumps(response['triggered']),
                               starts=json.dumps(response['starts']), mode='VIRTUAL',
                               recorded_z_est=old.get('z_est', ''), recorded_vz_est=old.get('vz_est', ''),
                               recorded_legacy_state=old.get('state', ''))

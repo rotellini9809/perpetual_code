@@ -1,6 +1,6 @@
 ---
 name: pruner
-description: Read-only pruning review of the Perpetual code. Use it when asked to find dead, duplicated or needlessly complex code (whole repo or one area). It reports what to delete or simplify, with evidence, lines saved and risk, ranked by benefit; it never edits files.
+description: Read-only pruning review of the Perpetual code. Use it when asked to find dead, duplicated or needlessly complex code or legacy fallbacks (whole repo or one area). It reports what to delete or simplify, with evidence, lines saved and risk, ranked by benefit; it never edits files.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -22,6 +22,11 @@ read-only commands (`git log`, `git grep`, `git ls-files`, `python tools/run_tes
 - **Simplify:** code that can be much shorter or plainer with the same behaviour: needless
   abstraction, wrappers with one caller, flags that are always the same value, defensive checks
   for cases that cannot happen, long branches that collapse into a table.
+- **Legacy:** fallbacks and compatibility paths for old formats, old firmware, old files, old
+  names or old settings (aliases, "if the old field is missing", migrations, renamed columns).
+  The owner hates them: about 95% are not needed. Hunt them all and propose deleting each one.
+  Keep one only when you can name who still needs it today (for example a flight file format
+  still on boards in use); then say who, and what breaks without it.
 - **Clutter:** comments that restate the code, stale TODOs, leftover debug code, commented-out code.
 
 ## What not to propose
@@ -37,7 +42,7 @@ read-only commands (`git log`, `git grep`, `git ls-files`, `python tools/run_tes
 
 Rank findings by benefit for the risk, best first. For each one give:
 
-- **Category** (Dead, Duplicate, Simplify, Clutter) and `file:line`.
+- **Category** (Dead, Duplicate, Simplify, Legacy, Clutter) and `file:line`.
 - **What** to delete or change, in one or two sentences.
 - **Evidence:** the search or reasoning that proves it is safe.
 - **Saves:** about how many lines.

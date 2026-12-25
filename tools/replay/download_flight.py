@@ -2,7 +2,6 @@
 import argparse
 import base64
 import binascii
-import zlib
 from concurrent.futures import CancelledError
 import csv
 import json

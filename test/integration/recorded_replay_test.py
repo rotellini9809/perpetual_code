@@ -107,9 +107,9 @@ def check_replay_hoppino_usb():
 
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
-        for content in ['', 't_ms,state,z_est,vz_est\n',
-                        't_ms,state,z_est,vz_est\n0,6,0,0\n',
-                        't_ms,state,z_est,vz_est\n1,0,0,0\n1,1,1,1\n']:
+        for content in ['', 't_us,state,z_est,vz_est\n', 't_ms,state,z_est,vz_est\n0,0,0,0\n',
+                        't_us,state,z_est,vz_est\n0,6,0,0\n',
+                        't_us,state,z_est,vz_est\n1000,0,0,0\n1000,1,1,1\n']:
             source = folder / 'invalid.csv'
             source.write_text(content)
             try:

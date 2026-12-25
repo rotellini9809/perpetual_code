@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 from PySide6.QtWidgets import QLabel,QProgressBar
 from perpetual_app.surface_dialog import SurfaceDialog
-from perpetual_app.flight_data import load_flight
 from perpetual_app.controller import Controller
 from perpetual_app.dialogs import ChannelDialog
 from perpetual_app.window import MainWindow
@@ -96,12 +95,6 @@ def check_surfaces(app,wait,native):
             assert flights.surface_card.isHidden()
             controller._complete(controller._epoch,0,'Apertura volo locale',dict(flight=recorded),None)
             assert not flights.surface_card.isHidden() and not s.surfaces['enabled'] # Use this flight's saved setting, not the connected board's current setting.
-            # A flight downloaded before v0.1.1 names the same data "airbrakes": it loads identically.
-            legacy=Path(directory)/'legacy.csv'
-            legacy.write_text(path.read_text(encoding='utf-8').replace('surface_','airbrake_'),encoding='utf-8')
-            legacy.with_suffix('.json').write_text(json.dumps(dict(sensor_mode=1,configuration=dict(rules=[],airbrakes=dict(channel_mask=1,conditions=[dict(kind=0,phase_mask=64)])),calibration=dict(bistage=True,airbrakes_enabled=True,airbrake_law_version=1))),encoding='utf-8')
-            old,new=load_flight(legacy),load_flight(path)
-            assert old['surfaces']==new['surfaces'] and old['metadata']==new['metadata']
             out=Path('.pio/ui-surfaces'); out.mkdir(parents=True,exist_ok=True)
             flights.surface_card.grab().save(str(out/'recorded.png'))
         window.navigate(4); app.processEvents(); page.surfaces_enabled.parentWidget().grab().save(str(out/'settings.png'))
