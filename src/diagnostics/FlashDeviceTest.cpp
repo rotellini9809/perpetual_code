@@ -1,4 +1,5 @@
 #include "diagnostics/BuildMode.h"
+#include "storage/BinaryEncoding.h"
 #include "storage/FlashLogger.h"
 #ifdef FLASH_TEST
 #include "hardware/board_pins.h"
@@ -110,13 +111,6 @@ constexpr uint32_t TestSector = storage::FlashLayout::Capacity - FlashLogger::Se
 static_assert(TestSector >= storage::FlashLayout::RingBegin, "Test sector overlaps device metadata");
 uint8_t backup[FlashLogger::SectorSize];
 bool backupAtRisk = false; // Shared by w and c: a failed restore blocks both until reboot.
-uint32_t crc32(const uint8_t *p, std::size_t n, uint32_t crc) {
-  for (std::size_t i = 0; i < n; ++i) {
-    crc ^= p[i];
-    for (unsigned bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-  }
-  return crc;
-}
 // Clock sweep. Read-only part: JEDEC repeats and CRC of 64 KiB from the start of
 // flight data, with 0x03 and 0x0B, against a 4 MHz reference. Write part: only
 // TestSector (backup in RAM, restored and verified at the end, like `w`): one
@@ -128,11 +122,11 @@ void clockSweep() {
   static uint8_t chunk[4096];
   uint8_t page[FlashLogger::PageSize], check[FlashLogger::PageSize];
   const auto regionCrc = [&](uint32_t &crc, unsigned &nonErased) {
-    crc = 0xFFFFFFFFu; nonErased = 0;
+    crc = storage::binary::CrcInitial; nonErased = 0;
     for (uint32_t offset = 0; offset < RegionBytes; offset += sizeof(chunk)) {
       if (!logger.read(RegionBegin + offset, chunk, sizeof(chunk))) return false;
       for (auto byte : chunk) nonErased += byte != 0xFF;
-      crc = crc32(chunk, sizeof(chunk), crc);
+      crc = storage::binary::extendCrc(crc, chunk, sizeof(chunk));
     }
     crc = ~crc; return true;
   };

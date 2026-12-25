@@ -46,7 +46,6 @@ public:
              const recovery::StateMachineSettings &settings = recovery::StateMachineSettings{});
   NavigationOutput step(const SensorFrame &frame);
   static float pressureAltitude(float pressurePa);
-  const VerticalKalman &filter() const { return filter_; }
   // Bench test only (`nav gyro start`): copy the current attitude into a second estimator that
   // integrates the gyroscope with no accelerometer correction, as in BOOST/COAST. It never
   // feeds the flight logic; it ends with the run.

@@ -24,8 +24,6 @@ public:
   static float referenceAltitude();
   explicit SimulatedSensorSource(timing::Clock clock) : clock_(clock) {}
   bool selectProfile(Profile profile) { if (running_) return false; profile_=profile; return true; }
-  bool selectBistage(bool enabled) { return selectProfile(enabled ? Profile::Bistage : Profile::Hoppino); }
-  Profile profile() const { return profile_; }
   bool bistage() const { return profile_==Profile::Bistage; }
   const char *profileName() const;
   uint32_t activeDurationMs() const;

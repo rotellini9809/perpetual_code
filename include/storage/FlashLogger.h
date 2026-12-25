@@ -30,7 +30,6 @@ public:
   // W25Q128JV: 0x03 Read Data is specified to 50 MHz; 0x0B Fast Read (one dummy
   // byte) to 133 MHz. Applies to every read(), including program verification.
   void setFastRead(bool enabled) { fastRead_ = enabled; }
-  uint32_t clockHz() const { return hz_; }
   // Splits at page boundaries, rejects attempted 0->1 changes, verifies each page.
   bool program(uint32_t address, const void *data, std::size_t length);
   // Same page split and post-write verification, without the NeedsErase pre-read.
