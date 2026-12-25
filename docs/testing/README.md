@@ -50,6 +50,13 @@ area executed. Anything it cannot prove unaffected runs (no map yet, a new area,
 area has run, the test runner itself). Files no host test exercises are listed so they can be
 checked on the board.
 
+Runs are independent processes that share no files or settings (each starts its own fixture and
+writes only to temporary folders), so up to eight run at the same time; `--parallel N` changes the
+number and `--parallel 1` runs them one by one. Results are still printed in order, and the first
+failure stops the report. With `--full --desktop` all 36 runs take about 11 s instead of 80 s.
+New tests must keep this independence; a check that counts periodic events must count from its
+own starting point, because a loaded PC can delay or add a timer tick.
+
 Every run has a time limit. A Python suite still running after `--timeout` seconds prints the
 stack of every thread, with the exact line where it was stuck, and is reported as `TIMEOUT`
 (a C++ executable is stopped 15 s later without a stack).

@@ -36,7 +36,9 @@ that the firmware owns is described in the [technical docs](../docs/README.md), 
   lists files no host test covers. Do not repeat unchanged suites after it.
 - **Writing tests.** Add them to the matching area module (`test/integration/desktop_*.py`,
   registered in `desktop_test.py`). Each area must pass alone: create state with `session()` from
-  `desktop_support.py` rather than relying on earlier areas.
+  `desktop_support.py` rather than relying on earlier areas. Areas run in parallel, so write only
+  to temporary folders and never to the real QSettings (patch or redirect them, as the existing
+  areas do).
 - **Performance.** Use `tools/profile_desktop.py --flight <CSV>` with the app venv: it runs offline
   and reports first-visit and repeated page timings. Profile connected separately for
   simulation/download stalls. FlightPlot geometry caches must invalidate on new data, curve changes

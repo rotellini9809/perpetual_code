@@ -10,16 +10,18 @@ def check_bluetooth_name(app,wait):
     Native.bluetooth_starting=True
     try:
         with session(app,wait) as s:
-            page=s.window.settings_page; controller=s.controller; controller.timer.stop()
+            page=s.window.settings_page; controller=s.controller; controller.timer.stop(); wait(lambda:not controller._jobs)
             def status_poll(): controller._want_events=False; controller._last_status=0; controller.tick(); wait(lambda:not controller._jobs)
+            reads=lambda:s.backend.commands.count('bluetooth status')
+            # Count from here: on a loaded PC the poll timer may already have read it once more.
             assert page.bluetooth_current.text()=='Modulo Bluetooth non pronto.' and not page.bluetooth_suffix.isEnabled()
-            status_poll()
-            assert s.backend.commands.count('bluetooth status')==2 # Still starting: asked again.
+            before=reads(); status_poll()
+            assert reads()==before+1 # Still starting: asked again.
             s.backend.bluetooth_ready=True
             status_poll()
             assert 'Perpetual' in page.bluetooth_current.text() and page.bluetooth_suffix.isEnabled()
             status_poll()
-            assert s.backend.commands.count('bluetooth status')==3 # Ready: no further reads.
+            assert reads()==before+2 # Ready: no further reads.
     finally: Native.bluetooth_starting=False
     with session(app,wait) as s:
         controller,window,backends=s.controller,s.window,s.backends

@@ -1,6 +1,7 @@
 ﻿"""Run host tests: fast by default, --full for Hoppino, --suite to select an area."""
 import argparse
 import ast
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import shlex
@@ -75,6 +76,7 @@ def main():
     parser.add_argument('--plan', action='store_true', help='Show selected tests without compiling or running them')
     parser.add_argument('--compiler', default=None, help='Default: pinned WinLibs GCC if installed (tools/setup_host_compiler.py), else g++')
     parser.add_argument('--jobs', type=int, default=min(4, os.cpu_count() or 1), help='Parallel compiler processes (default max 4)')
+    parser.add_argument('--parallel', type=int, default=min(8, os.cpu_count() or 1), help='Test runs at the same time (default max 8; 1 runs them one by one)')
     parser.add_argument('--rebuild', action='store_true', help='Ignore the C++ build cache')
     parser.add_argument('--verbose', action='store_true', help='Show individual scenario output')
     parser.add_argument('--skip-recorded-data', action='store_true', help='Exclude recorded integrations, including with --full')
@@ -149,16 +151,33 @@ def main():
             runs.append((name, watched(sys.executable, args.timeout, f'test/integration/{name}_test.py')))
     used_dir = builder.directory / 'used'
     used_dir.mkdir(exist_ok=True)
-    for name, command in runs:
+    def execute(name, command):
         began = time.perf_counter()
         area = name.split('/', 1)[1] if name.startswith('desktop/') else None
         used = used_dir / f'{area}.json' if area else None
         output, status = run_with_timeout(command, args.timeout, used)
+        return area, used, output, status, time.perf_counter() - began
+
+    # Every run is an independent process (own fixture, temporary files only), so they run in parallel;
+    # results are still reported in order, and the first failure stops the report. The slower Python
+    # suites and desktop areas start first, the short C++ executables fill the gaps.
+    pool = ThreadPoolExecutor(max(1, args.parallel)) if args.parallel > 1 and len(runs) > 1 else None
+    pending = {name: pool.submit(execute, name, command)
+               for name, command in sorted(runs, key=lambda run: run[0] in CPP)} if pool else {}
+    try:
+        return report(runs, pending, execute, logs, args, start)
+    finally:
+        if pool: pool.shutdown(wait=True, cancel_futures=True)
+
+
+def report(runs, pending, execute, logs, args, start):
+    for name, command in runs:
+        area, used, output, status, elapsed = pending[name].result() if name in pending else execute(name, command)
         if used and status == 'PASS': remember_used_files(area, used)
         log = logs / (name + '.log')
         log.parent.mkdir(exist_ok=True)
         log.write_text(output, encoding='utf-8')
-        print(f'{status} {name}: {time.perf_counter()-began:.2f}s', flush=True)
+        print(f'{status} {name}: {elapsed:.2f}s', flush=True)
         if args.verbose or status != 'PASS':
             print(output, end='' if output.endswith('\n') else '\n')
         if status != 'PASS':
