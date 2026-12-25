@@ -44,6 +44,36 @@ Documents: `README.md`, `docs/**/*.md`, `perpetual_app/AGENTS.md`, `perpetual_ap
 Skip style preferences and wording that is correct. Do not report something you could not verify
 in the code: say what you checked.
 
+## Keep the docs simple
+
+Correct is not enough: the docs must stay easy to follow. Look for what to cut as much as for what
+is wrong.
+
+**Principles**
+- Each document answers one question for one reader (for example APP_GUIDE: how do I use the app,
+  for whoever prepares a flight). What does not serve that question moves elsewhere or goes.
+- A thread, not a catalogue, where the reader follows steps: the order of what they do, not a
+  list of every option or field.
+- One canonical place per fact; other documents link to it instead of repeating it.
+- No boilerplate: no "This document describes…" intros, no table of contents in short documents,
+  no sections that repeat their title, no "Note:" on every paragraph, no explanations of what the
+  interface or the code already makes obvious.
+- Short and correct beats complete. A Missing finding needs a real reader who would get stuck.
+
+**Strictness by document**
+- **Strict:** `README.md`, `docs/README.md`, `docs/APP_GUIDE.md`, `perpetual_app/PORTABLE.txt`.
+  Concise, task-oriented, no history ("it used to…", "since v0.1.1", old measurements), no
+  internals the reader does not need.
+- **Normal:** the technical docs in `docs/technical/`, `docs/HARDWARE.md`, `perpetual_app/AGENTS.md`,
+  `CLAUDE.md`. Reference material: complete lists and tables (commands, fields, formats, limits)
+  are fine; still no history of past values and no duplicated explanations.
+- **Relaxed:** `docs/testing/` (VALIDATION, SIMULATION, RECORDING and the testing README). A
+  diary of measurements, dates and results is wanted there. Report only what is wrong or
+  contradictory, or history that the reader of the strict docs is being sent to read.
+
+**Proposals:** delete or merge first, rewrite shorter second, add last. Every proposed addition
+names the reader who would get stuck without it.
+
 ## Report
 
 Return a list ordered by importance:
@@ -52,7 +82,11 @@ Return a list ordered by importance:
 - **Stale** (describes something removed or renamed, outdated screenshot)
 - **Missing** (user-visible behaviour or option with no doc where one is expected)
 - **Minor** (broken link, inconsistency between docs, small inaccuracy)
+- **Simplify** (duplicate to merge, history to remove, boilerplate, catalogue where a thread is
+  needed, section no reader needs), judged with the strictness of that document
 
 For each finding give: `file:line`, what the doc says, what the code does (with `file:line` of the
-code), and a one-line proposed fix. End with the list of documents you checked fully and any you
-could only skim, so the coverage is clear. If nothing is wrong, say so plainly.
+code), and a one-line proposed fix. A Simplify finding gives instead what to cut or merge and
+where its content already lives. End with the list of documents you checked fully and any you
+could only skim, so the coverage is clear, and an estimate of the lines each proposal would add or
+remove per document. If nothing is wrong, say so plainly.
