@@ -1,4 +1,4 @@
-PERPETUAL · FLIGHT CONSOLE · v0.1.1
+PERPETUAL · FLIGHT CONSOLE · v0.1.2
 
 Desktop app for the Perpetual flight computer. Every feature was tested on the bench and
 works correctly; the system has not been flight tested yet.
